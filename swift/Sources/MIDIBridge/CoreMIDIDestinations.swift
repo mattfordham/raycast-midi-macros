@@ -7,9 +7,22 @@ public func allDestinations() -> [Destination] {
   mergeDestinations(active: activeEndpoints(), known: knownEndpoints())
 }
 
+/// The endpoints that can be sent to now and are not flagged offline, by unique ID.
+func onlineDestinationEndpoints() -> [Int32: MIDIEndpointRef] {
+  let online = activeEndpointRefs().compactMap { ref -> (Int32, MIDIEndpointRef)? in
+    guard let endpoint = readEndpoint(ref), !endpoint.isOffline else { return nil }
+    return (endpoint.uniqueId, ref)
+  }
+  return Dictionary(online, uniquingKeysWith: { first, _ in first })
+}
+
 /// Endpoints that can be sent to now, including virtual ones created by apps.
 private func activeEndpoints() -> [Endpoint] {
-  (0..<MIDIGetNumberOfDestinations()).compactMap { readEndpoint(MIDIGetDestination($0)) }
+  activeEndpointRefs().compactMap(readEndpoint)
+}
+
+private func activeEndpointRefs() -> [MIDIEndpointRef] {
+  (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }
 }
 
 /// Endpoints that belong to a device. Includes unplugged devices, which
@@ -37,12 +50,12 @@ private func readEndpoint(_ endpoint: MIDIEndpointRef) -> Endpoint? {
   return Endpoint(uniqueId: uniqueId, displayName: displayName, isOffline: isOffline)
 }
 
-private func integerProperty(_ property: CFString, of object: MIDIObjectRef) -> Int32? {
+func integerProperty(_ property: CFString, of object: MIDIObjectRef) -> Int32? {
   var value: Int32 = 0
   return MIDIObjectGetIntegerProperty(object, property, &value) == noErr ? value : nil
 }
 
-private func stringProperty(_ property: CFString, of object: MIDIObjectRef) -> String? {
+func stringProperty(_ property: CFString, of object: MIDIObjectRef) -> String? {
   var value: Unmanaged<CFString>?
   guard MIDIObjectGetStringProperty(object, property, &value) == noErr else { return nil }
   return value?.takeRetainedValue() as String?
