@@ -1,6 +1,6 @@
 # Raycast MIDI: Specification
 
-Status: draft, 2026-12-16. Nothing is built yet.
+Status: draft, 2026-12-16. A prototype is built and partly tested (see section 10). The v1 commands are not built yet.
 
 ## 1. Summary
 
@@ -161,7 +161,7 @@ Panic does not send transport Stop. Not all gear honors CC 120 or CC 123.
 
 ### Hotkeys
 
-Raycast assigns hotkeys to commands and Quicklinks, not to items within a list. Each preset therefore gets a Quicklink that deep-links to **Fire Preset**. Whether this is fast and free of prompts must be proven in milestone 1.
+Raycast assigns hotkeys to commands and Quicklinks, not to items within a list. Each preset therefore gets a Quicklink that deep-links to **Fire Preset**. Searching for a Quicklink and running it worked without a prompt in the prototype, but firing by hotkey is untested (see the milestone 1 results in section 10). Check it before building the v1 commands that rely on it.
 
 ## 7. Transport on pedals and modular gear
 
@@ -205,6 +205,23 @@ Key cases: program 1 and 128 with `programBase: 1`; program 0 and 127 with `prog
 
 1. **Prototype.** List ports, send a Program Change to real hardware, fire by Quicklink hotkey, measure latency.
    *Done when* a hotkey changes a program on real gear without a prompt, and the latency is recorded.
+
+   **Results so far (2026-12-16): not done.** No hotkey has been tested, nothing has been sent to real hardware, and no latency has been recorded.
+
+   Tested:
+   - Swift works through `extensions-swift-tools`, with the CoreMIDI code in a separate library target.
+   - Over an IAC loopback, `send` delivered the exact bytes in order. With requested gaps of 0, 20, 50, and 150 ms, actual gaps were within 0.12 ms.
+   - In Raycast 2.17.1, with the extension loaded by `ray develop`, **Fire Preset** and one Quicklink were each run twice from search. All four sends succeeded. A screenshot of the first run shows the correct Program Change in MIDI Monitor.
+   - No confirmation prompt was seen, although Raycast's documentation says deeplinks ask for one.
+   - No lag was noticed. This is an impression, not a measurement.
+
+   Not tested (deferred):
+   - Firing by hotkey, the main open risk for the preset hotkey design.
+   - A second Quicklink, background launches, and behavior after restarting Raycast.
+   - The error shown in Raycast when MIDI Monitor is closed. The selection logic has unit tests.
+   - Latency. The 150 ms target is unchanged and unverified. Each press currently starts Swift twice, once to list ports and once to send.
+   - Real hardware.
+
 2. **Core (v1).** The five v1 commands.
    *Done when* one preset changes at least two devices on different interfaces, and unplugging one gives the correct partial result.
 3. **Store.** Import and export, icon, screenshots, README, and a review against current Store guidelines.
@@ -213,7 +230,7 @@ Key cases: program 1 and 128 with `programBase: 1`; program 0 and 127 with `prog
 
 ## 11. Open questions
 
-1. Is a fresh Swift process per send fast enough? If not, what is the alternative?
-2. Do Quicklink hotkeys prompt for confirmation, and only once or every time?
+1. Is a fresh Swift process per send fast enough? If not, what is the alternative? *Still open:* no lag was noticed in the prototype, but latency was not measured.
+2. Do Quicklink hotkeys prompt for confirmation, and only once or every time? *Still open:* a Quicklink run from search showed no prompt, but hotkeys are untested.
 3. Which devices should be used for the first real tests, and what do their manuals specify?
 4. Should a preset be able to include another preset, such as a shared "all bypass"?
