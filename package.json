@@ -18,6 +18,12 @@
       "title": "MIDI Prototype",
       "description": "Lists the MIDI destinations that macOS knows about.",
       "mode": "view"
+    },
+    {
+      "name": "fire-preset",
+      "title": "Fire Preset",
+      "description": "Sends one fixed Program Change to MIDI Monitor.",
+      "mode": "no-view"
     }
   ],
   "scripts": {
