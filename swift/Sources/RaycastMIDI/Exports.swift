@@ -2,6 +2,6 @@ import Foundation
 import MIDIBridge
 import RaycastSwiftMacros
 
-@raycast func greet(name: String) -> String {
-  greeting(for: name)
+@raycast func listDestinations() throws -> [Destination] {
+  allDestinations()
 }
