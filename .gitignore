@@ -20,3 +20,6 @@ Package.resolved
 # Misc
 .DS_Store
 .vscode/
+
+# Coverage data written by debug Swift binaries
+*.profraw
