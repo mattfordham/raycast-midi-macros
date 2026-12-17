@@ -41,7 +41,7 @@ export default function Command() {
     <Action.Push
       title="Create Preset"
       icon={Icon.Plus}
-      target={<CreatePreset />}
+      target={<CreatePreset onSaved={revalidate} />}
       shortcut={Keyboard.Shortcut.Common.New}
     />
   );
@@ -59,7 +59,7 @@ export default function Command() {
             <Action.Push
               title="Edit Preset"
               icon={Icon.Pencil}
-              target={<CreatePreset preset={preset} />}
+              target={<CreatePreset preset={preset} onSaved={revalidate} />}
               shortcut={Keyboard.Shortcut.Common.Edit}
             />
             <Action

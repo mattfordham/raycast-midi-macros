@@ -2,13 +2,7 @@ import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, useNavigation } f
 import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Destination } from "../core/destinations";
-import type {
-  ChannelMessage,
-  Device,
-  Preset,
-  TransportAction,
-  TransportProfile,
-} from "../core/model";
+import type { ChannelMessage, Device, Preset, TransportAction, TransportProfile } from "../core/model";
 import { deleteDevice, upsertDevice } from "../storage";
 import { listDestinations } from "../midi-bridge";
 

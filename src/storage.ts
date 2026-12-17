@@ -27,6 +27,14 @@ export async function loadStore(): Promise<Store> {
   return migrateStore(JSON.parse(raw));
 }
 
+/**
+ * Just the saved devices. A named loader (rather than an inline closure) gives every
+ * `useCachedPromise` caller the same cache entry, so a form pushed mid-load still sees devices.
+ */
+export async function loadDevices(): Promise<Device[]> {
+  return (await loadStore()).devices;
+}
+
 /** Writes the whole store back under the single key. Callers mutate a loaded store, then save it. */
 export async function saveStore(store: Store): Promise<void> {
   await LocalStorage.setItem(STORAGE_KEY, JSON.stringify(store));

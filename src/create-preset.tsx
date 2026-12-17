@@ -1,24 +1,37 @@
-import { Action, ActionPanel, Form, Icon, Keyboard, useNavigation } from "@raycast/api";
-import { showFailureToast, useCachedPromise } from "@raycast/utils";
+import {
+  Action,
+  ActionPanel,
+  Form,
+  Icon,
+  Keyboard,
+  PopToRootType,
+  showHUD,
+  showToast,
+  Toast,
+  useNavigation,
+} from "@raycast/api";
+import { showFailureToast } from "@raycast/utils";
 import { useState } from "react";
 import { StepForm } from "./components/StepForm";
 import type { ChannelMessage, Preset, Step, TransportAction } from "./core/model";
-import { loadStore, upsertPreset } from "./storage";
+import { upsertPreset } from "./storage";
 
 /**
  * Create Preset (SPEC §6), also reused to edit: `preset` is undefined when creating and the
  * existing preset when editing, so Search Presets' edit action can push this same view. Steps are
  * append-only — new ones go at the end and there is no reordering (SPEC §6) — held in component
- * state so the per-step editor (StepForm, next segment) can add and remove without a round-trip
- * through storage.
+ * state so the per-step editor (StepForm) can add and remove without a round-trip through storage.
+ *
+ * `onSaved` is how a caller that pushed this form refreshes its list after the write. Its presence
+ * also marks the form as pushed: with it the form pops back after saving; without it the form is the
+ * root command, where `pop()` would do nothing, so it confirms with a HUD and closes instead.
  */
-export default function Command({ preset }: { preset?: Preset }) {
+export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?: (preset: Preset) => void }) {
   const { pop } = useNavigation();
 
-  // StepForm needs the saved devices for its device dropdown. Load them here, once, and pass them
-  // down rather than reading the store again inside each pushed sub-form.
-  const { data: devices = [], isLoading } = useCachedPromise(async () => (await loadStore()).devices);
-
+  // Minted once per form, so saving twice from the same form updates one preset instead of
+  // creating a duplicate each time.
+  const [id] = useState(() => preset?.id ?? crypto.randomUUID());
   const [name, setName] = useState(preset?.name ?? "");
   const [tags, setTags] = useState<string[]>(preset?.tags ?? []);
   const [steps, setSteps] = useState<Step[]>(preset?.steps ?? []);
@@ -41,7 +54,7 @@ export default function Command({ preset }: { preset?: Preset }) {
     }
 
     const next: Preset = {
-      id: preset?.id ?? crypto.randomUUID(),
+      id,
       name: trimmedName,
       tags,
       pinned: preset?.pinned ?? false,
@@ -55,12 +68,17 @@ export default function Command({ preset }: { preset?: Preset }) {
       return;
     }
 
-    pop();
+    if (onSaved) {
+      await showToast({ style: Toast.Style.Success, title: `Saved ${next.name}` });
+      onSaved(next);
+      pop();
+    } else {
+      await showHUD(`Saved ${next.name}`, { popToRootType: PopToRootType.Immediate });
+    }
   }
 
   return (
     <Form
-      isLoading={isLoading}
       actions={
         <ActionPanel>
           <Action.SubmitForm
@@ -72,7 +90,7 @@ export default function Command({ preset }: { preset?: Preset }) {
             title="Add Step"
             icon={Icon.Plus}
             shortcut={Keyboard.Shortcut.Common.New}
-            target={<StepForm devices={devices} onSubmit={addStep} />}
+            target={<StepForm onSubmit={addStep} />}
           />
           {steps.length > 0 && (
             <Action
@@ -111,7 +129,7 @@ export default function Command({ preset }: { preset?: Preset }) {
   );
 }
 
-/** A one-line, read-only summary of a step for the form. The full editor lands in the next segment. */
+/** A one-line, read-only summary of a step for the form. */
 function describeStep(step: Step, index: number): string {
   const number = index + 1;
   switch (step.type) {
