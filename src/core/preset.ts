@@ -85,7 +85,7 @@ export function encodePreset(preset: Preset, devices: Device[], destinations: De
 
 function requireOffset(offsetMs: number): number {
   if (offsetMs > MAX_OFFSET_MS) {
-    throw new Error("Preset is longer than 10 minutes");
+    throw new Error("Macro is longer than 10 minutes");
   }
   return offsetMs;
 }

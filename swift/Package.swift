@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-  name: "RaycastMIDI",
+  name: "MIDIMacros",
   platforms: [
     .macOS(.v13)
   ],
@@ -14,7 +14,7 @@ let package = Package(
     // Thin entry point: only the functions exported to TypeScript. Raycast's
     // tools allow a single executable target and generate its `main`.
     .executableTarget(
-      name: "RaycastMIDI",
+      name: "MIDIMacros",
       dependencies: [
         "MIDIBridge",
         .product(name: "RaycastSwiftMacros", package: "extensions-swift-tools"),

@@ -1,23 +1,21 @@
 import { type LaunchProps, LaunchType, showHUD } from "@raycast/api";
+import { describe } from "./core/errors";
 import { encodePreset, summarizeSend } from "./core/preset";
 import { listDestinations, send } from "./midi-bridge";
 import { loadStore } from "./storage";
 
 /**
- * Fire Preset is driven two ways: Quicklinks and hotkeys carry the preset id in
- * `launchContext.presetId`, and a manual palette launch can type it as the `preset` argument.
- * The context wins when both are present, since that is the automated path the design rests on.
- *
- * The arguments type is loose (`{ preset?: string }`) because `ray build` has not run in this
- * segment, so the generated `Arguments.FirePreset` type does not yet exist. Swap to
- * `LaunchProps<{ arguments: Arguments.FirePreset }>` once the manifest has been built.
+ * Fire Macro is driven two ways: Quicklinks and hotkeys carry the macro id in
+ * `launchContext.presetId` (macros are stored as `Preset`s internally), and a manual palette launch
+ * can type it as the `macro` argument. The context wins when both are present, since that is the
+ * automated path the design rests on.
  */
 export default async function Command({
   launchContext,
   launchType,
   arguments: args,
-}: LaunchProps<{ arguments: { preset?: string }; launchContext: { presetId?: string } }>) {
-  const presetId = typeof launchContext?.presetId === "string" ? launchContext.presetId : args?.preset?.trim();
+}: LaunchProps<{ arguments: Arguments.FireMacro; launchContext: { presetId?: string } }>) {
+  const presetId = typeof launchContext?.presetId === "string" ? launchContext.presetId : args?.macro?.trim();
   const source = launchType === LaunchType.Background ? "background" : "direct";
   const outcome = `${source}: ${await fire(presetId)}`;
 
@@ -28,7 +26,7 @@ export default async function Command({
 
 async function fire(presetId: string | undefined): Promise<string> {
   if (!presetId) {
-    return "nothing sent. No preset id given";
+    return "nothing sent. No macro id given";
   }
 
   let encoded: ReturnType<typeof encodePreset>;
@@ -37,7 +35,7 @@ async function fire(presetId: string | undefined): Promise<string> {
     const store = await loadStore();
     const preset = store.presets.find(({ id }) => id === presetId);
     if (preset === undefined) {
-      return `nothing sent. No preset with id "${presetId}"`;
+      return `nothing sent. No macro with id "${presetId}"`;
     }
     presetName = preset.name;
     encoded = encodePreset(preset, store.devices, await listDestinations());
@@ -53,8 +51,4 @@ async function fire(presetId: string | undefined): Promise<string> {
     // Swift stopped without reporting results, so the messages may or may not be out.
     return `sending failed. ${describe(error)}`;
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

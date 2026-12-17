@@ -25,7 +25,7 @@ const MESSAGE_TYPES: { value: MessageType; title: string }[] = [
 const TRANSPORT_ACTIONS: TransportAction[] = ["play", "stop", "continue", "record"];
 
 /**
- * Edits ONE step of a preset (SPEC §6), pushed from Create Preset. A single type dropdown drives
+ * Edits ONE step of a macro (SPEC §6), pushed from Create Macro. A single type dropdown drives
  * which fields matter; all fields stay mounted (Raycast forms cannot cleanly unmount mid-render) and
  * the irrelevant ones are simply ignored when the step is built on submit. Devices are loaded here
  * rather than passed in: a pushed view keeps the props it was pushed with, so a list handed down

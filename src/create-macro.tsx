@@ -17,8 +17,8 @@ import type { ChannelMessage, Preset, Step, TransportAction } from "./core/model
 import { upsertPreset } from "./storage";
 
 /**
- * Create Preset (SPEC §6), also reused to edit: `preset` is undefined when creating and the
- * existing preset when editing, so Search Presets' edit action can push this same view. Steps are
+ * Create Macro (SPEC §6), also reused to edit: `preset` is undefined when creating and the
+ * existing macro when editing, so Search Macros' edit action can push this same view. Steps are
  * append-only — new ones go at the end and there is no reordering (SPEC §6) — held in component
  * state so the per-step editor (StepForm) can add and remove without a round-trip through storage.
  *
@@ -49,7 +49,7 @@ export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?
   async function handleSubmit() {
     const trimmedName = name.trim();
     if (trimmedName.length === 0) {
-      setNameError("Give the preset a name");
+      setNameError("Give the macro a name");
       return;
     }
 
@@ -64,7 +64,7 @@ export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?
     try {
       await upsertPreset(next);
     } catch (error) {
-      await showFailureToast(error, { title: "Could not save preset" });
+      await showFailureToast(error, { title: "Could not save macro" });
       return;
     }
 
@@ -81,11 +81,7 @@ export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?
     <Form
       actions={
         <ActionPanel>
-          <Action.SubmitForm
-            title={preset ? "Save Preset" : "Create Preset"}
-            icon={Icon.Check}
-            onSubmit={handleSubmit}
-          />
+          <Action.SubmitForm title={preset ? "Save Macro" : "Create Macro"} icon={Icon.Check} onSubmit={handleSubmit} />
           <Action.Push
             title="Add Step"
             icon={Icon.Plus}

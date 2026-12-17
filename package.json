@@ -1,8 +1,8 @@
 {
   "$schema": "https://www.raycast.com/schemas/extension.json",
-  "name": "raycast-midi",
-  "title": "Raycast MIDI",
-  "description": "Send MIDI to your pedals, synths and other gear from saved presets.",
+  "name": "midi-macros",
+  "title": "MIDI Macros",
+  "description": "Send MIDI to your pedals, synths and other gear from saved macros.",
   "icon": "extension-icon.png",
   "author": "matthew_fordham",
   "license": "MIT",
@@ -16,31 +16,31 @@
     {
       "name": "manage-devices",
       "title": "Manage Devices",
-      "description": "Add, edit and test the MIDI devices your presets send to.",
+      "description": "Add, edit and test the MIDI devices your macros send to.",
       "mode": "view"
     },
     {
-      "name": "search-presets",
-      "title": "Search Presets",
-      "description": "Find and fire your saved MIDI presets.",
+      "name": "search-macros",
+      "title": "Search Macros",
+      "description": "Find and fire your saved MIDI macros.",
       "mode": "view"
     },
     {
-      "name": "create-preset",
-      "title": "Create Preset",
-      "description": "Build a MIDI preset from a list of steps.",
+      "name": "create-macro",
+      "title": "Create Macro",
+      "description": "Build a MIDI macro from a list of steps.",
       "mode": "view"
     },
     {
-      "name": "fire-preset",
-      "title": "Fire Preset",
-      "description": "Fire a saved MIDI preset by its ID, for Quicklinks and hotkeys.",
+      "name": "fire-macro",
+      "title": "Fire Macro",
+      "description": "Fire a saved MIDI macro by its ID, for Quicklinks and hotkeys.",
       "mode": "no-view",
       "arguments": [
         {
-          "name": "preset",
+          "name": "macro",
           "type": "text",
-          "placeholder": "Preset ID",
+          "placeholder": "Macro ID",
           "required": false
         }
       ]

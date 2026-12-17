@@ -12,18 +12,20 @@ import {
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import manifest from "../package.json";
-import CreatePreset from "./create-preset";
+import { TransferActions } from "./components/TransferActions";
+import CreateMacro from "./create-macro";
 import { createDeeplink } from "./core/deeplink";
+import { describe } from "./core/errors";
 import type { Device, Preset } from "./core/model";
 import { encodePreset, summarizeSend } from "./core/preset";
 import { listDestinations, send } from "./midi-bridge";
 import { deletePreset, loadStore, upsertPreset } from "./storage";
 
 /**
- * Search Presets (SPEC §6): the primary stage view. Pinned presets sort to the top, and the default
- * action fires the selected preset the same way Fire Preset does. The ActionPanel also carries edit,
- * duplicate, pin/unpin, delete, and a Create Quicklink that encodes a Fire Preset deeplink so a
- * preset can be bound to a Raycast hotkey.
+ * Search Macros (SPEC §6): the primary stage view. Pinned macros sort to the top, and the default
+ * action fires the selected macro the same way Fire Macro does. The ActionPanel also carries edit,
+ * duplicate, pin/unpin, delete, and a Create Quicklink that encodes a Fire Macro deeplink so a
+ * macro can be bound to a Raycast hotkey. Macros are stored as `Preset`s internally.
  */
 export default function Command() {
   const { data, isLoading, revalidate } = useCachedPromise(async () => {
@@ -39,9 +41,9 @@ export default function Command() {
 
   const createAction = (
     <Action.Push
-      title="Create Preset"
+      title="Create Macro"
       icon={Icon.Plus}
-      target={<CreatePreset onSaved={revalidate} />}
+      target={<CreateMacro onSaved={revalidate} />}
       shortcut={Keyboard.Shortcut.Common.New}
     />
   );
@@ -55,16 +57,16 @@ export default function Command() {
         accessories={preset.tags.map((tag) => ({ tag: { value: tag, color: Color.SecondaryText } }))}
         actions={
           <ActionPanel>
-            <Action title="Fire Preset" icon={Icon.Bolt} onAction={() => firePreset(preset, devices)} />
+            <Action title="Fire Macro" icon={Icon.Bolt} onAction={() => firePreset(preset, devices)} />
             <Action.Push
-              title="Edit Preset"
+              title="Edit Macro"
               icon={Icon.Pencil}
-              target={<CreatePreset preset={preset} onSaved={revalidate} />}
+              target={<CreateMacro preset={preset} onSaved={revalidate} />}
               shortcut={Keyboard.Shortcut.Common.Edit}
             />
             <Action
-              title="Duplicate Preset"
-              icon={Icon.CopyClipboard}
+              title="Duplicate Macro"
+              icon={Icon.Duplicate}
               shortcut={{ modifiers: ["cmd"], key: "d" }}
               onAction={async () => {
                 await duplicatePreset(preset);
@@ -72,7 +74,7 @@ export default function Command() {
               }}
             />
             <Action
-              title={preset.pinned ? "Unpin Preset" : "Pin Preset"}
+              title={preset.pinned ? "Unpin Macro" : "Pin Macro"}
               icon={preset.pinned ? Icon.TackDisabled : Icon.Tack}
               shortcut={Keyboard.Shortcut.Common.Pin}
               onAction={async () => {
@@ -88,14 +90,14 @@ export default function Command() {
                   scheme: process.env.RAYCAST_SCHEME,
                   owner: manifest.author,
                   extension: manifest.name,
-                  command: "fire-preset",
+                  command: "fire-macro",
                   context: { presetId: preset.id },
                 }),
               }}
             />
             {createAction}
             <Action
-              title="Delete Preset"
+              title="Delete Macro"
               icon={Icon.Trash}
               style={Action.Style.Destructive}
               shortcut={{ modifiers: ["ctrl"], key: "x" }}
@@ -105,6 +107,7 @@ export default function Command() {
                 }
               }}
             />
+            <TransferActions revalidate={revalidate} />
           </ActionPanel>
         }
       />
@@ -112,12 +115,17 @@ export default function Command() {
   }
 
   return (
-    <List isLoading={isLoading} searchBarPlaceholder="Search presets by name or tag">
+    <List isLoading={isLoading} searchBarPlaceholder="Search macros by name or tag">
       <List.EmptyView
-        title="No presets yet"
-        description="Build a preset from a list of MIDI steps."
+        title="No macros yet"
+        description="Build a macro from a list of MIDI steps."
         icon={Icon.Music}
-        actions={<ActionPanel>{createAction}</ActionPanel>}
+        actions={
+          <ActionPanel>
+            {createAction}
+            <TransferActions revalidate={revalidate} />
+          </ActionPanel>
+        }
       />
       <List.Section title="Pinned">{pinned.map(renderItem)}</List.Section>
       <List.Section title="All">{unpinned.map(renderItem)}</List.Section>
@@ -126,7 +134,7 @@ export default function Command() {
 }
 
 /**
- * Fires a preset exactly as Fire Preset does: close the window, encode against the live
+ * Fires a macro exactly as Fire Macro does: close the window, encode against the live
  * destinations, send, and report via HUD. Any failure before or during the send becomes a
  * describe-error HUD rather than a thrown, swallowed error.
  */
@@ -142,7 +150,7 @@ async function firePreset(preset: Preset, devices: Device[]) {
   }
 }
 
-/** Deep-copies a preset under a new id and a " copy" name so the original is untouched. */
+/** Deep-copies a macro under a new id and a " copy" name so the original is untouched. */
 async function duplicatePreset(preset: Preset) {
   const copy: Preset = {
     ...structuredClone(preset),
@@ -163,8 +171,4 @@ async function confirmDeletePreset(preset: Preset): Promise<boolean> {
   }
   await deletePreset(preset.id);
   return true;
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

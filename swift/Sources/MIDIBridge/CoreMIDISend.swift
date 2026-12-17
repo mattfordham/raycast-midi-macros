@@ -24,7 +24,7 @@ public func sendMessages(_ messages: [ScheduledMessage]) async throws -> [SendRe
   }
 
   var client = MIDIClientRef()
-  try checkSetup(MIDIClientCreateWithBlock("Raycast MIDI" as CFString, &client, nil))
+  try checkSetup(MIDIClientCreateWithBlock("MIDI Macros" as CFString, &client, nil))
   defer { MIDIClientDispose(client) }
   var port = MIDIPortRef()
   try checkSetup(MIDIOutputPortCreate(client, "Output" as CFString, &port))

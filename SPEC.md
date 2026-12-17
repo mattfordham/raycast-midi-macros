@@ -1,10 +1,10 @@
-# Raycast MIDI: Specification
+# MIDI Macros: Specification
 
 Status: draft, 2026-12-16. A prototype is built and partly tested (see section 10). The v1 commands are not built yet.
 
 ## 1. Summary
 
-A Raycast extension that sends MIDI from saved presets. One preset can address several devices at once, for example to recall a scene across a pedalboard and a synth, or to start a looper.
+A Raycast extension that sends MIDI from saved macros. One macro can address several devices at once, for example to recall a scene across a pedalboard and a synth, or to start a looper.
 
 **Context**
 
@@ -14,8 +14,8 @@ A Raycast extension that sends MIDI from saved presets. One preset can address s
 
 **Goals**
 
-1. Fire a multi-device preset from search or a hotkey.
-2. Define each device once, so a port or channel change never means editing presets.
+1. Fire a multi-device macro from search or a hotkey.
+2. Define each device once, so a port or channel change never means editing macros.
 3. Report missing devices clearly, and still send to the ones that are present.
 4. Feel immediate.
 
@@ -33,7 +33,7 @@ A Raycast extension that sends MIDI from saved presets. One preset can address s
 |---|---|
 | **Port** | A CoreMIDI destination, such as one output of a multi-port interface |
 | **Device** | A piece of gear: a port, a channel, and its MIDI conventions |
-| **Preset** | A named, ordered list of steps |
+| **Macro** | A named, ordered list of steps. Stored internally as a `Preset` |
 | **Step** | One message to one device, or a wait |
 
 Several devices can share a port on different channels, as with pedals chained from one output.
@@ -92,7 +92,7 @@ interface Preset {
 - Realtime transport has no channel, so it reaches everything on that port. The device form must say so.
 - Realtime has no Record action, and MMC has no Continue action. The editor offers only actions the device supports.
 - Raw hex must be one complete, valid MIDI message. SysEx must start with `F0` and end with `F7`.
-- A device used by any preset cannot be deleted without a warning listing those presets.
+- A device used by any macro cannot be deleted without a warning listing those macros.
 
 ### Storage
 
@@ -115,13 +115,13 @@ Matching order when sending:
 
 ## 5. Sending
 
-1. Load the preset and resolve each device to a port.
+1. Load the macro and resolve each device to a port.
 2. Encode every step to bytes, with a time offset from the start.
 3. Pass the whole batch to Swift in one call.
 4. Swift schedules the messages, stays alive until the last is sent, and returns a result per message.
 5. Show the outcome.
 
-**Validation:** if any step is invalid, or the preset runs longer than 10 minutes, nothing is sent.
+**Validation:** if any step is invalid, or the macro runs longer than 10 minutes, nothing is sent.
 
 **Missing devices:** steps for unavailable devices are skipped and the rest are sent. Waits still apply, so timing does not change.
 
@@ -146,25 +146,34 @@ Counts are of devices. A device counts as sent only if all of its messages were.
 
 | Command | Behavior |
 |---|---|
-| **Search Presets** | Lists presets, pinned first. Enter closes Raycast and fires. Other actions: edit, duplicate, pin, delete, create Quicklink |
-| **Create Preset** | Form with a name, tags, and a list of steps. Steps can be added, edited, and deleted. New steps go at the end, and there is no reordering |
-| **Manage Devices** | Add, edit, and delete devices, and send a test message. Shows which are connected |
-| **Fire Preset** | No-view command that fires a preset by ID. Used by Quicklinks |
+| **Search Macros** | Lists macros, pinned first. Enter closes Raycast and fires. Other actions: edit, duplicate, pin, delete, create Quicklink, and import/export |
+| **Create Macro** | Form with a name, tags, and a list of steps. Steps can be added, edited, and deleted. New steps go at the end, and there is no reordering |
+| **Manage Devices** | Add, edit, and delete devices, and send a test message. Shows which are connected. Also carries import/export |
+| **Fire Macro** | No-view command that fires a macro by ID. Used by Quicklinks |
 | **Panic** | Sends All Sound Off (CC 120) and All Notes Off (CC 123) on every device's port and channel |
 
 Panic does not send transport Stop. Not all gear honors CC 120 or CC 123.
 
+### Import and export (milestone 3)
+
+Search Macros and Manage Devices both carry the same actions, including in their empty views:
+
+- **Export to File** writes `~/Downloads/midi-macros-YYYY-MM-DD.json` and shows it in Finder. **Copy JSON** copies the same content.
+- **Import** merges by default: a matching id is replaced and new ids are added, so re-importing a file is idempotent.
+- **Replace All** swaps the whole store for the file's contents, after a destructive confirmation.
+
+The file is the storage envelope (`schemaVersion`, `devices`, `presets`) plus a `"format": "midi-macros"` marker and `exportedAt`. Import validates every device and step, and every step's device must exist in the file or in the current store, before anything is saved.
+
 ### Later
 
 - Quick Send, such as `pc 12 ch 1`
-- JSON import and export (required before a Store release)
 - Device templates with named controls, such as "Bypass" instead of CC 102
-- Reordering steps within a preset
+- Reordering steps within a macro
 - Live features: setlists with Next / Previous, a Check Devices command, and standalone transport commands
 
 ### Hotkeys
 
-Raycast assigns hotkeys to commands and Quicklinks, not to items within a list. Each preset therefore gets a Quicklink that deep-links to **Fire Preset**. Searching for a Quicklink and running it worked without a prompt in the prototype, but firing by hotkey is untested (see the milestone 1 results in section 10). Check it before building the v1 commands that rely on it.
+Raycast assigns hotkeys to commands and Quicklinks, not to items within a list. Each macro therefore gets a Quicklink that deep-links to **Fire Macro**. Searching for a Quicklink and running it worked without a prompt in the prototype, but firing by hotkey is untested (see the milestone 1 results in section 10). Check it before building the v1 commands that rely on it.
 
 ## 7. Transport on pedals and modular gear
 
@@ -183,7 +192,7 @@ Each device's manual is the authority. These are starting points, not guarantees
 | **React (TypeScript)** | Commands, forms, lists, feedback |
 | **Core (TypeScript)** | Encoding, validation, scheduling, port matching. Pure functions with no Raycast imports |
 | **Storage (TypeScript)** | Loading, saving, migrating |
-| **Swift** | Lists ports and sends scheduled bytes. No knowledge of presets or devices |
+| **Swift** | Lists ports and sends scheduled bytes. No knowledge of macros or devices |
 
 The Swift interface is two functions:
 
@@ -214,20 +223,20 @@ Key cases: program 1 and 128 with `programBase: 1`; program 0 and 127 with `prog
    Tested:
    - Swift works through `extensions-swift-tools`, with the CoreMIDI code in a separate library target.
    - Over an IAC loopback, `send` delivered the exact bytes in order. With requested gaps of 0, 20, 50, and 150 ms, actual gaps were within 0.12 ms.
-   - In Raycast 2.17.1, with the extension loaded by `ray develop`, **Fire Preset** and one Quicklink were each run twice from search. All four sends succeeded. A screenshot of the first run shows the correct Program Change in MIDI Monitor.
+   - In Raycast 2.17.1, with the extension loaded by `ray develop`, **Fire Preset** (now Fire Macro) and one Quicklink were each run twice from search. All four sends succeeded. A screenshot of the first run shows the correct Program Change in MIDI Monitor.
    - No confirmation prompt was seen, although Raycast's documentation says deeplinks ask for one.
    - No lag was noticed. This is an impression, not a measurement.
 
    Not tested (deferred):
-   - Firing by hotkey, the main open risk for the preset hotkey design.
+   - Firing by hotkey, the main open risk for the macro hotkey design.
    - A second Quicklink, background launches, and behavior after restarting Raycast.
    - The error shown in Raycast when MIDI Monitor is closed. The selection logic has unit tests.
    - Latency. The 150 ms target is unchanged and unverified. Each press currently starts Swift twice, once to list ports and once to send.
    - Real hardware.
 
 2. **Core (v1).** The five v1 commands.
-   *Done when* one preset changes at least two devices on different interfaces, and unplugging one gives the correct partial result.
-3. **Store.** Import and export, icon, screenshots, README, and a review against current Store guidelines.
+   *Done when* one macro changes at least two devices on different interfaces, and unplugging one gives the correct partial result.
+3. **Store.** Import and export (done), icon, screenshots, README, and a review against current Store guidelines. The extension is renamed from Raycast MIDI (`raycast-midi`) to MIDI Macros (`midi-macros`), and the user-facing word "preset" becomes "macro". Changing the extension name likely orphans existing `LocalStorage` data, Quicklinks and hotkeys, so data moves across with export and import.
 
 **Latency target:** under 150 ms from hotkey to MIDI output. This is a provisional figure, to be revised after milestone 1.
 
@@ -236,4 +245,4 @@ Key cases: program 1 and 128 with `programBase: 1`; program 0 and 127 with `prog
 1. Is a fresh Swift process per send fast enough? If not, what is the alternative? *Still open:* no lag was noticed in the prototype, but latency was not measured.
 2. Do Quicklink hotkeys prompt for confirmation, and only once or every time? *Still open:* a Quicklink run from search showed no prompt, but hotkeys are untested.
 3. Which devices should be used for the first real tests, and what do their manuals specify?
-4. Should a preset be able to include another preset, such as a shared "all bypass"?
+4. Should a macro be able to include another macro, such as a shared "all bypass"?

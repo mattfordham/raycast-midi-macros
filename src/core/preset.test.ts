@@ -328,7 +328,7 @@ describe("encodePreset", () => {
         ],
       ],
     ] as [string, Preset["steps"]][])("throws when %s past the ten-minute limit", (_, steps) => {
-      expect(() => encodePreset(preset(steps), [synth], [synthOnline])).toThrow("longer than 10 minutes");
+      expect(() => encodePreset(preset(steps), [synth], [synthOnline])).toThrow("Macro is longer than 10 minutes");
     });
 
     it("throws and emits nothing when any step has an out-of-range program", () => {

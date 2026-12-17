@@ -1,6 +1,7 @@
 import { Action, ActionPanel, Color, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { confirmDeleteDevice, DeviceForm } from "./components/DeviceForm";
+import { TransferActions } from "./components/TransferActions";
 import { encodeControlChange } from "./core/encoding";
 import { matchDevicePort } from "./core/matching";
 import type { Device } from "./core/model";
@@ -37,12 +38,17 @@ export default function Command() {
   );
 
   return (
-    <List isLoading={isLoading}>
+    <List isLoading={isLoading} searchBarPlaceholder="Search devices">
       <List.EmptyView
         title="No devices yet"
-        description="Add the MIDI gear your presets send to."
+        description="Add the MIDI gear your macros send to."
         icon={Icon.Plug}
-        actions={<ActionPanel>{addAction}</ActionPanel>}
+        actions={
+          <ActionPanel>
+            {addAction}
+            <TransferActions revalidate={revalidate} />
+          </ActionPanel>
+        }
       />
       {devices.map((device) => {
         const match = matchDevicePort(destinations, device.port);
@@ -86,6 +92,7 @@ export default function Command() {
                     }
                   }}
                 />
+                <TransferActions revalidate={revalidate} />
               </ActionPanel>
             }
           />

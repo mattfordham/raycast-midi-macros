@@ -237,7 +237,7 @@ function buildTransport(type: TransportType, mmcDeviceId: string, existing?: Tra
 }
 
 /**
- * SPEC §3: a device used by any preset cannot be deleted without a warning. Lists the presets that
+ * SPEC §3: a device used by any macro cannot be deleted without a warning. Lists the macros that
  * reference the device in a step, confirms, then deletes. Returns whether the delete happened so
  * the caller can revalidate only on success.
  */

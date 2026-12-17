@@ -1,6 +1,8 @@
 import { LocalStorage } from "@raycast/api";
 import type { Device, Preset } from "./core/model";
 import { migrateStore, type Store } from "./core/storage";
+// upsertById lives in core so it can be unit-tested without Raycast; re-exported for existing callers.
+import { upsertById } from "./core/transfer";
 
 /**
  * The single LocalStorage key the whole store lives under. One key keeps the read/write atomic
@@ -67,14 +69,4 @@ export async function deletePreset(id: string): Promise<void> {
   await saveStore({ ...store, presets: store.presets.filter((preset) => preset.id !== id) });
 }
 
-/**
- * Replaces the entry with a matching id, or appends when none matches. Order is preserved on
- * update (replace in place) so a list the user has arranged does not reshuffle on every edit.
- */
-function upsertById<T extends { id: string }>(items: T[], next: T): T[] {
-  const index = items.findIndex((item) => item.id === next.id);
-  if (index === -1) {
-    return [...items, next];
-  }
-  return items.map((item, i) => (i === index ? next : item));
-}
+export { upsertById };
