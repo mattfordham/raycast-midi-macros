@@ -14,15 +14,41 @@
   ],
   "commands": [
     {
-      "name": "prototype",
-      "title": "MIDI Prototype",
-      "description": "Lists the MIDI destinations that macOS knows about.",
+      "name": "manage-devices",
+      "title": "Manage Devices",
+      "description": "Add, edit and test the MIDI devices your presets send to.",
+      "mode": "view"
+    },
+    {
+      "name": "search-presets",
+      "title": "Search Presets",
+      "description": "Find and fire your saved MIDI presets.",
+      "mode": "view"
+    },
+    {
+      "name": "create-preset",
+      "title": "Create Preset",
+      "description": "Build a MIDI preset from a list of steps.",
       "mode": "view"
     },
     {
       "name": "fire-preset",
       "title": "Fire Preset",
-      "description": "Sends one fixed Program Change to MIDI Monitor.",
+      "description": "Fire a saved MIDI preset by its ID, for Quicklinks and hotkeys.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "preset",
+          "type": "text",
+          "placeholder": "Preset ID",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "panic",
+      "title": "Panic",
+      "description": "Silence every device with All Sound Off and All Notes Off.",
       "mode": "no-view"
     }
   ],
@@ -35,7 +61,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@raycast/api": "^2.17.1"
+    "@raycast/api": "^2.17.1",
+    "@raycast/utils": "^2.2.1"
   },
   "devDependencies": {
     "@raycast/eslint-config": "^2.2.0",
