@@ -1,14 +1,14 @@
 import type { Destination } from "./destinations";
 import {
-  encodeControlChange,
-  encodeProgramChange,
+  encodeChannelMessage,
   encodeTransport,
-  noteOffBytes,
-  noteOnBytes,
+  immediately,
   parseHex,
+  requireMilliseconds,
+  type TimedBytes,
 } from "./encoding";
 import { matchDevicePort } from "./matching";
-import type { ChannelMessage, Device, Preset, Step } from "./model";
+import type { Device, Preset, Step } from "./model";
 import type { ScheduledMessage, SendResult } from "./sending";
 
 /** Swift rejects any message later than this, so a preset that runs longer could only be sent in part. */
@@ -83,14 +83,6 @@ export function encodePreset(preset: Preset, devices: Device[], destinations: De
   return { messages, recipients, unavailable: [...unavailable.values()] };
 }
 
-/** Guards a length of time. Number.isFinite also rejects NaN. */
-function requireMilliseconds(ms: number, label: string): number {
-  if (!Number.isFinite(ms) || ms < 0) {
-    throw new Error(`${label} must be 0 ms or more, got ${ms}`);
-  }
-  return ms;
-}
-
 function requireOffset(offsetMs: number): number {
   if (offsetMs > MAX_OFFSET_MS) {
     throw new Error("Preset is longer than 10 minutes");
@@ -98,54 +90,16 @@ function requireOffset(offsetMs: number): number {
   return offsetMs;
 }
 
-/** One encoded MIDI message plus its delay relative to the step's own offset (notes release late). */
-interface EncodedBytes {
-  bytes: number[];
-  delayMs: number;
-}
-
 /** Encodes a single non-wait step to its MIDI messages. Throws on any invalid value. */
-function encodeStep(step: Exclude<Step, { type: "wait" }>, device: Device): EncodedBytes[] {
+function encodeStep(step: Exclude<Step, { type: "wait" }>, device: Device): TimedBytes[] {
   switch (step.type) {
     case "message":
       return encodeChannelMessage(step.message, device);
     case "transport":
-      return encodeTransport(device.transport, step.action, device.channel).map(atStep);
+      return encodeTransport(device.transport, step.action, device.channel);
     case "raw":
-      return [atStep(parseHex(step.hex))];
+      return [immediately(parseHex(step.hex))];
   }
-}
-
-/** Encodes a channel message for a device, applying the device's program base and bank convention. */
-function encodeChannelMessage(message: ChannelMessage, device: Device): EncodedBytes[] {
-  switch (message.type) {
-    case "program":
-      return encodeProgramChange({
-        program: message.program,
-        channel: device.channel,
-        programBase: device.programBase,
-        bankSelect: device.bankSelect,
-        bank: message.bank,
-      }).map(atStep);
-    case "cc":
-      return [
-        atStep(encodeControlChange({ controller: message.controller, value: message.value, channel: device.channel })),
-      ];
-    case "note":
-      // Note On at the step offset, Note Off delayed by the note's duration (SPEC §3 / design note).
-      return [
-        { bytes: noteOnBytes({ note: message.note, velocity: message.velocity, channel: device.channel }), delayMs: 0 },
-        {
-          bytes: noteOffBytes({ note: message.note, channel: device.channel }),
-          delayMs: requireMilliseconds(message.durationMs, "Note duration"),
-        },
-      ];
-  }
-}
-
-/** Wraps raw bytes as an EncodedBytes with no additional delay beyond the step's own offset. */
-function atStep(bytes: number[]): EncodedBytes {
-  return { bytes, delayMs: 0 };
 }
 
 /**

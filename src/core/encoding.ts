@@ -8,6 +8,24 @@ const STATUS_NOTE_OFF = 0x80;
 const SYSEX_START = 0xf0;
 const SYSEX_END = 0xf7;
 
+/** One complete MIDI message, and how long after the start of its step to send it. */
+export interface TimedBytes {
+  bytes: number[];
+  delayMs: number;
+}
+
+export function immediately(bytes: number[]): TimedBytes {
+  return { bytes, delayMs: 0 };
+}
+
+/** Guards a length of time. Number.isFinite also rejects NaN. */
+export function requireMilliseconds(ms: number, label: string): number {
+  if (!Number.isFinite(ms) || ms < 0) {
+    throw new Error(`${label} must be 0 ms or more, got ${ms}`);
+  }
+  return ms;
+}
+
 /**
  * Parses a raw/SysEx step's hex string into a MIDI byte array. Whitespace is purely cosmetic in
  * the device form (users paste manuals' spaced byte pairs), so any run of whitespace is stripped
@@ -147,7 +165,7 @@ function bankSelectMessages(channel: number, bankSelect: Device["bankSelect"], b
   }
 }
 
-/** Raw Note On bytes. The matching Note Off and its timing are applied by the preset encoder. */
+/** Raw Note On bytes. `encodeChannelMessage` adds the matching Note Off. */
 export function noteOnBytes(input: { note: number; velocity: number; channel: number }): number[] {
   const { note, velocity, channel } = input;
   const status = STATUS_NOTE_ON | channelNibble(channel);
@@ -187,7 +205,7 @@ const MMC_COMMANDS: Partial<Record<TransportAction, number>> = {
  * something the hardware cannot interpret. `channel` is the device channel, used only by `custom`
  * actions, since realtime and MMC are channel-less.
  */
-export function encodeTransport(profile: TransportProfile, action: TransportAction, channel: number): number[][] {
+export function encodeTransport(profile: TransportProfile, action: TransportAction, channel: number): TimedBytes[] {
   switch (profile.type) {
     case "none":
       throw new Error("Device has no transport");
@@ -196,7 +214,7 @@ export function encodeTransport(profile: TransportProfile, action: TransportActi
       if (byte === undefined) {
         throw new Error(`Realtime transport does not support "${action}"`);
       }
-      return [[byte]];
+      return [immediately([byte])];
     }
     case "mmc": {
       const command = MMC_COMMANDS[action];
@@ -204,38 +222,43 @@ export function encodeTransport(profile: TransportProfile, action: TransportActi
         throw new Error(`MMC transport does not support "${action}"`);
       }
       const deviceId = dataByte(profile.deviceId, "MMC device id");
-      return [[0xf0, 0x7f, deviceId, MMC_SUB_ID, command, 0xf7]];
+      return [immediately([0xf0, 0x7f, deviceId, MMC_SUB_ID, command, 0xf7])];
     }
     case "custom": {
       const message = profile.actions[action];
       if (message === undefined) {
         throw new Error(`This device's transport does not support "${action}"`);
       }
-      return encodeChannelMessage(message, channel);
+      // There is no device program display here, so a Program Change uses base 0 and only its own
+      // optional bank.
+      return encodeChannelMessage(message, { channel, programBase: 0, bankSelect: "cc0" });
     }
   }
 }
 
-/**
- * Encodes a bare `ChannelMessage` on a channel, as used by custom transport actions. There is no
- * device program display here, so a Program Change uses base 0 and only its own optional bank.
- */
-function encodeChannelMessage(message: ChannelMessage, channel: number): number[][] {
+/** Encodes a channel message, holding a note for its duration. */
+export function encodeChannelMessage(
+  message: ChannelMessage,
+  { channel, programBase, bankSelect }: Pick<Device, "channel" | "programBase" | "bankSelect">,
+): TimedBytes[] {
   switch (message.type) {
     case "cc":
-      return [encodeControlChange({ controller: message.controller, value: message.value, channel })];
+      return [immediately(encodeControlChange({ controller: message.controller, value: message.value, channel }))];
     case "program":
       return encodeProgramChange({
         program: message.program,
         channel,
-        programBase: 0,
-        bankSelect: message.bank === undefined ? "none" : "cc0",
+        programBase,
+        bankSelect,
         bank: message.bank,
-      });
+      }).map(immediately);
     case "note":
       return [
-        noteOnBytes({ note: message.note, velocity: message.velocity, channel }),
-        noteOffBytes({ note: message.note, channel }),
+        immediately(noteOnBytes({ note: message.note, velocity: message.velocity, channel })),
+        {
+          bytes: noteOffBytes({ note: message.note, channel }),
+          delayMs: requireMilliseconds(message.durationMs, "Note duration"),
+        },
       ];
   }
 }

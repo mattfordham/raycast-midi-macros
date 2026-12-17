@@ -174,7 +174,7 @@ describe("encodeTransport (realtime)", () => {
     ["stop", 0xfc],
     ["continue", 0xfb],
   ] as const)("encodes %s as a single realtime byte", (action, byte) => {
-    expect(encodeTransport(realtime, action, 1)).toEqual([[byte]]);
+    expect(encodeTransport(realtime, action, 1)).toEqual([{ bytes: [byte], delayMs: 0 }]);
   });
 
   it("rejects record, which realtime transport has no message for", () => {
@@ -190,11 +190,13 @@ describe("encodeTransport (mmc)", () => {
     ["stop", 0x01],
     ["record", 0x06],
   ] as const)("wraps %s in an MMC SysEx frame", (action, command) => {
-    expect(encodeTransport(mmc, action, 1)).toEqual([[0xf0, 0x7f, 0x7f, 0x06, command, 0xf7]]);
+    expect(encodeTransport(mmc, action, 1)).toEqual([{ bytes: [0xf0, 0x7f, 0x7f, 0x06, command, 0xf7], delayMs: 0 }]);
   });
 
   it("uses the profile's MMC device id in the frame", () => {
-    expect(encodeTransport({ type: "mmc", deviceId: 3 }, "play", 1)).toEqual([[0xf0, 0x7f, 3, 0x06, 0x02, 0xf7]]);
+    expect(encodeTransport({ type: "mmc", deviceId: 3 }, "play", 1)).toEqual([
+      { bytes: [0xf0, 0x7f, 3, 0x06, 0x02, 0xf7], delayMs: 0 },
+    ]);
   });
 
   it("rejects continue, which MMC has no command for", () => {
@@ -219,11 +221,22 @@ describe("encodeTransport (custom)", () => {
   };
 
   it("encodes a custom action's Control Change on the device's channel", () => {
-    expect(encodeTransport(custom, "play", 5)).toEqual([[0xb4, 102, 127]]);
+    expect(encodeTransport(custom, "play", 5)).toEqual([{ bytes: [0xb4, 102, 127], delayMs: 0 }]);
   });
 
   it("encodes a custom Program Change action using the device channel and base 0", () => {
-    expect(encodeTransport(custom, "stop", 1)).toEqual([[0xc0, 2]]);
+    expect(encodeTransport(custom, "stop", 1)).toEqual([{ bytes: [0xc0, 2], delayMs: 0 }]);
+  });
+
+  it("releases a custom note action after its duration", () => {
+    const profile: TransportProfile = {
+      type: "custom",
+      actions: { play: { type: "note", note: 60, velocity: 100, durationMs: 250 } },
+    };
+    expect(encodeTransport(profile, "play", 2)).toEqual([
+      { bytes: [0x91, 60, 100], delayMs: 0 },
+      { bytes: [0x81, 60, 0], delayMs: 250 },
+    ]);
   });
 
   it("rejects an action the custom profile does not define", () => {

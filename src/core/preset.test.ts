@@ -116,6 +116,30 @@ describe("encodePreset", () => {
     expect(result.messages).toEqual([{ uniqueId: 30, bytes: [0xf0, 0x7f, 0x7f, 0x06, 0x02, 0xf7], offsetMs: 0 }]);
   });
 
+  describe("with a custom transport action that is a note", () => {
+    const withNote = (durationMs: number): Device => ({
+      ...synth,
+      transport: { type: "custom", actions: { play: { type: "note", note: 60, velocity: 100, durationMs } } },
+    });
+    const steps: Preset["steps"] = [
+      { type: "wait", ms: 50 },
+      { type: "transport", deviceId: "synth", action: "play" },
+    ];
+
+    it("holds the note for its duration", () => {
+      expect(encodePreset(preset(steps), [withNote(250)], [synthOnline]).messages).toEqual([
+        { uniqueId: 10, bytes: [0x90, 60, 100], offsetMs: 50 },
+        { uniqueId: 10, bytes: [0x80, 60, 0], offsetMs: 300 },
+      ]);
+    });
+
+    it("rejects an invalid duration", () => {
+      expect(() => encodePreset(preset(steps), [withNote(-5)], [synthOnline])).toThrow(
+        "Note duration must be 0 ms or more",
+      );
+    });
+  });
+
   it("encodes a raw/SysEx step from its hex", () => {
     const result = encodePreset(
       preset([{ type: "raw", deviceId: "synth", hex: "F0 7E 00 06 01 F7" }]),
