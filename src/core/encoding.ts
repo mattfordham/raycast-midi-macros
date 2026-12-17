@@ -12,9 +12,8 @@ const SYSEX_END = 0xf7;
  * Parses a raw/SysEx step's hex string into a MIDI byte array. Whitespace is purely cosmetic in
  * the device form (users paste manuals' spaced byte pairs), so any run of whitespace is stripped
  * and the remaining digits are read as consecutive bytes — this means "C0 04" and "C004" are equal,
- * and whitespace is never required to fall on a byte boundary. The result must be complete, valid
- * MIDI bytes (SPEC §3): an even digit count, every byte 0x00-0xFF, and a SysEx frame (one starting
- * with F0) must terminate with F7.
+ * and whitespace is never required to fall on a byte boundary. The result must be exactly one
+ * complete, valid MIDI message (SPEC §3), because each scheduled message holds only one.
  */
 export function parseHex(hex: string): number[] {
   const digits = hex.replace(/\s+/g, "");
@@ -31,10 +30,54 @@ export function parseHex(hex: string): number[] {
   for (let i = 0; i < digits.length; i += 2) {
     bytes.push(parseInt(digits.slice(i, i + 2), 16));
   }
-  if (bytes[0] === SYSEX_START && bytes[bytes.length - 1] !== SYSEX_END) {
-    throw new Error(`SysEx message must end with F7, got "${hex}"`);
-  }
+  requireOneCompleteMessage(bytes, hex);
   return bytes;
+}
+
+// Total length by status byte. Channel messages are keyed by their high nibble, and SysEx is absent
+// because its length varies. F4, F5, F9 and FD are undefined in the MIDI standard.
+const CHANNEL_MESSAGE_LENGTHS: Record<number, number> = { 0x8: 3, 0x9: 3, 0xa: 3, 0xb: 3, 0xc: 2, 0xd: 2, 0xe: 3 };
+const SYSTEM_MESSAGE_LENGTHS: Record<number, number> = {
+  0xf1: 2,
+  0xf2: 3,
+  0xf3: 2,
+  0xf6: 1,
+  0xf8: 1,
+  0xfa: 1,
+  0xfb: 1,
+  0xfc: 1,
+  0xfe: 1,
+  0xff: 1,
+};
+
+/** Throws unless `bytes` is one complete MIDI message. `hex` is the user's input, for the error. */
+function requireOneCompleteMessage(bytes: number[], hex: string): void {
+  const status = bytes[0];
+  if (status < 0x80) {
+    throw new Error(`MIDI message must start with a status byte (80-FF), got "${hex}"`);
+  }
+
+  let data = bytes.slice(1);
+  if (status === SYSEX_START) {
+    if (bytes[bytes.length - 1] !== SYSEX_END) {
+      throw new Error(`SysEx message must end with F7, got "${hex}"`);
+    }
+    data = bytes.slice(1, -1);
+  } else {
+    const length = CHANNEL_MESSAGE_LENGTHS[status >> 4] ?? SYSTEM_MESSAGE_LENGTHS[status];
+    if (length === undefined) {
+      throw new Error(
+        `"${hex}" starts with ${status.toString(16).toUpperCase()}, which is not a valid MIDI status byte`,
+      );
+    }
+    if (bytes.length !== length) {
+      throw new Error(`MIDI message must be ${length} ${length === 1 ? "byte" : "bytes"} long, got "${hex}"`);
+    }
+  }
+
+  if (data.some((byte) => byte > 0x7f)) {
+    throw new Error(`MIDI data bytes must be 00-7F, got "${hex}"`);
+  }
 }
 
 /** A channel's human-facing number (1-16) maps to the low nibble (0-15) of a status byte. */
@@ -83,12 +126,10 @@ const CONTROLLER_BANK_LSB = 32; // CC32
  * Bank select messages that precede a Program Change. Which controllers are used, and how `bank`
  * is interpreted, depends on the device's `bankSelect` convention (SPEC §3). `both` treats `bank`
  * as a 14-bit value split across CC0 (MSB) and CC32 (LSB); the others treat it as a plain 7-bit CC.
+ * Without a bank nothing is sent, so the hardware stays on its current bank.
  */
 function bankSelectMessages(channel: number, bankSelect: Device["bankSelect"], bank?: number): number[][] {
-  if (bankSelect === "none") return [];
-  if (bank === undefined) {
-    throw new Error(`Bank select "${bankSelect}" requires a bank value`);
-  }
+  if (bankSelect === "none" || bank === undefined) return [];
   switch (bankSelect) {
     case "cc0":
       return [encodeControlChange({ controller: CONTROLLER_BANK_MSB, value: bank, channel })];

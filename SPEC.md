@@ -88,10 +88,10 @@ interface Preset {
 
 - `program` is stored as the hardware displays it. The encoder subtracts `programBase`, and the result must be 0-127.
 - `bank` is the raw MIDI value. With `cc0` or `cc32` it is 0-127. With `both` it is 0-16383, split into MSB (CC 0) and LSB (CC 32).
-- Bank select is sent immediately before its Program Change.
+- Bank select is sent immediately before its Program Change. Without a `bank`, only the Program Change is sent.
 - Realtime transport has no channel, so it reaches everything on that port. The device form must say so.
 - Realtime has no Record action, and MMC has no Continue action. The editor offers only actions the device supports.
-- Raw hex must be complete, valid MIDI. SysEx must start with `F0` and end with `F7`.
+- Raw hex must be one complete, valid MIDI message. SysEx must start with `F0` and end with `F7`.
 - A device used by any preset cannot be deleted without a warning listing those presets.
 
 ### Storage
@@ -121,7 +121,7 @@ Matching order when sending:
 4. Swift schedules the messages, stays alive until the last is sent, and returns a result per message.
 5. Show the outcome.
 
-**Validation:** if any step is invalid, nothing is sent.
+**Validation:** if any step is invalid, or the preset runs longer than 10 minutes, nothing is sent.
 
 **Missing devices:** steps for unavailable devices are skipped and the rest are sent. Waits still apply, so timing does not change.
 
@@ -134,6 +134,9 @@ Matching order when sending:
 | All sent | `Verse` |
 | Some sent | `Verse: sent to 2 of 3. Microcosm not connected` |
 | None sent | `Verse: nothing sent. No devices connected` |
+| Connected, but sending failed | `Verse: sent to 1 of 2. Synth failed` |
+
+Counts are of devices. A device counts as sent only if all of its messages were.
 
 "Sent" means handed to CoreMIDI. Output is one-way, so the extension cannot tell whether gear behind a DIN port is on or listening.
 

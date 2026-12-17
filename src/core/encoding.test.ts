@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { encodeControlChange, encodeProgramChange, encodeTransport, noteOffBytes, noteOnBytes, parseHex } from "./encoding";
+import {
+  encodeControlChange,
+  encodeProgramChange,
+  encodeTransport,
+  noteOffBytes,
+  noteOnBytes,
+  parseHex,
+} from "./encoding";
 import type { TransportProfile } from "./model";
 
 describe("encodeProgramChange", () => {
@@ -8,7 +15,9 @@ describe("encodeProgramChange", () => {
   });
 
   it("subtracts programBase 1 for the highest program the standard allows", () => {
-    expect(encodeProgramChange({ program: 128, channel: 1, programBase: 1, bankSelect: "none" })).toEqual([[0xc0, 127]]);
+    expect(encodeProgramChange({ program: 128, channel: 1, programBase: 1, bankSelect: "none" })).toEqual([
+      [0xc0, 127],
+    ]);
   });
 
   it("leaves the program unchanged with programBase 0", () => {
@@ -16,7 +25,9 @@ describe("encodeProgramChange", () => {
   });
 
   it("leaves the top program unchanged with programBase 0", () => {
-    expect(encodeProgramChange({ program: 127, channel: 1, programBase: 0, bankSelect: "none" })).toEqual([[0xc0, 127]]);
+    expect(encodeProgramChange({ program: 127, channel: 1, programBase: 0, bankSelect: "none" })).toEqual([
+      [0xc0, 127],
+    ]);
   });
 
   it.each([
@@ -28,7 +39,10 @@ describe("encodeProgramChange", () => {
 
   it.each([
     ["a program below programBase", { program: 0, channel: 1, programBase: 1 as const, bankSelect: "none" as const }],
-    ["a program above 127 after subtracting base", { program: 129, channel: 1, programBase: 1 as const, bankSelect: "none" as const }],
+    [
+      "a program above 127 after subtracting base",
+      { program: 129, channel: 1, programBase: 1 as const, bankSelect: "none" as const },
+    ],
     ["a channel below 1", { program: 0, channel: 0, programBase: 0 as const, bankSelect: "none" as const }],
     ["a channel above 16", { program: 0, channel: 17, programBase: 0 as const, bankSelect: "none" as const }],
   ])("rejects %s", (_, input) => {
@@ -82,9 +96,14 @@ describe("encodeProgramChange with bank select", () => {
     ["cc0 bank below 0", { bankSelect: "cc0" as const, bank: -1 }],
     ["both bank above 16383", { bankSelect: "both" as const, bank: 16384 }],
     ["both bank below 0", { bankSelect: "both" as const, bank: -1 }],
-    ["a bank-selecting device with no bank", { bankSelect: "cc0" as const, bank: undefined }],
   ])("rejects %s", (_, { bankSelect, bank }) => {
     expect(() => encodeProgramChange({ program: 1, channel: 1, programBase: 1, bankSelect, bank })).toThrow();
+  });
+});
+
+describe("encodeProgramChange without a bank", () => {
+  it.each(["cc0", "cc32", "both"] as const)("sends only the Program Change on a %s device", (bankSelect) => {
+    expect(encodeProgramChange({ program: 5, channel: 1, programBase: 1, bankSelect })).toEqual([[0xc0, 4]]);
   });
 });
 
@@ -243,6 +262,29 @@ describe("parseHex", () => {
     ["a SysEx that starts F0 but does not end F7", "F0 41 10"],
   ])("rejects %s", (_, hex) => {
     expect(() => parseHex(hex)).toThrow();
+  });
+
+  it.each([
+    ["a three-byte channel message", "90 3C 64", [0x90, 0x3c, 0x64]],
+    ["a two-byte channel message", "D0 40", [0xd0, 0x40]],
+    ["a song position", "F2 00 10", [0xf2, 0x00, 0x10]],
+    ["a song select", "F3 05", [0xf3, 0x05]],
+    ["a one-byte realtime message", "FA", [0xfa]],
+  ])("accepts %s", (_, hex, bytes) => {
+    expect(parseHex(hex)).toEqual(bytes);
+  });
+
+  it.each([
+    ["a message with no status byte", "04", "must start with a status byte"],
+    ["a message that is too short", "C0", "must be 2 bytes long"],
+    ["a message that is too long", "FA 00", "must be 1 byte long"],
+    ["several messages in one step", "C0 04 C0 05", "must be 2 bytes long"],
+    ["a status byte where data belongs", "B0 07 90", "data bytes must be 00-7F"],
+    ["a status byte inside SysEx", "F0 C0 F7", "data bytes must be 00-7F"],
+    ["a lone F7", "F7", "not a valid MIDI status byte"],
+    ["an undefined status byte", "F4", "not a valid MIDI status byte"],
+  ])("rejects %s", (_, hex, message) => {
+    expect(() => parseHex(hex)).toThrow(message);
   });
 
   it("names the malformed SysEx problem", () => {

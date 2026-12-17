@@ -53,6 +53,7 @@ describe("encodePreset", () => {
     );
     expect(result).toEqual({
       messages: [{ uniqueId: 10, bytes: [0xc0, 42], offsetMs: 0 }],
+      recipients: [{ id: "synth", name: "Synth" }],
       unavailable: [],
     });
   });
@@ -93,7 +94,9 @@ describe("encodePreset", () => {
 
   it("encodes a note as a Note On at the step offset and a Note Off at offset + durationMs", () => {
     const result = encodePreset(
-      preset([{ type: "message", deviceId: "synth", message: { type: "note", note: 60, velocity: 100, durationMs: 250 } }]),
+      preset([
+        { type: "message", deviceId: "synth", message: { type: "note", note: 60, velocity: 100, durationMs: 250 } },
+      ]),
       [synth],
       [synthOnline],
     );
@@ -238,7 +241,72 @@ describe("encodePreset", () => {
     expect(result.unavailable).toEqual(["Microcosm", "Pedal"]);
   });
 
+  it("names the recipient of every message, in message order", () => {
+    const result = encodePreset(
+      preset([
+        { type: "message", deviceId: "synth", message: { type: "note", note: 60, velocity: 100, durationMs: 10 } },
+        { type: "message", deviceId: "looper", message: { type: "cc", controller: 1, value: 1 } }, // unavailable
+        { type: "message", deviceId: "pedal", message: { type: "program", program: 2 } },
+      ]),
+      [synth, pedal, looper],
+      [synthOnline, pedalOnline],
+    );
+    expect(result.recipients.map(({ name }) => name)).toEqual(["Synth", "Synth", "Pedal"]);
+  });
+
+  it("lists two unavailable devices that share a name separately", () => {
+    const result = encodePreset(
+      preset([
+        { type: "message", deviceId: "looper", message: { type: "cc", controller: 1, value: 1 } },
+        { type: "message", deviceId: "looper-2", message: { type: "cc", controller: 1, value: 1 } },
+      ]),
+      [looper, { ...looper, id: "looper-2" }],
+      [],
+    );
+    expect(result.unavailable).toEqual(["Microcosm", "Microcosm"]);
+  });
+
   describe("all-or-nothing validation", () => {
+    it.each([-1, NaN, Infinity])("throws on a wait of %s ms", (ms) => {
+      expect(() => encodePreset(preset([{ type: "wait", ms }]), [], [])).toThrow("Wait must be 0 ms or more");
+    });
+
+    it.each([-5, NaN, Infinity])("throws on a note duration of %s ms, which would leave the note on", (durationMs) => {
+      const step = {
+        type: "message",
+        deviceId: "synth",
+        message: { type: "note", note: 60, velocity: 100, durationMs },
+      } as const;
+      expect(() => encodePreset(preset([step]), [synth], [synthOnline])).toThrow("Note duration must be 0 ms or more");
+    });
+
+    it("accepts a message at the ten-minute limit", () => {
+      const steps: Preset["steps"] = [
+        { type: "wait", ms: 600_000 },
+        { type: "message", deviceId: "synth", message: { type: "cc", controller: 1, value: 1 } },
+      ];
+      expect(encodePreset(preset(steps), [synth], [synthOnline]).messages[0].offsetMs).toBe(600_000);
+    });
+
+    it.each([
+      [
+        "waits add up",
+        [
+          { type: "wait", ms: 400_000 },
+          { type: "wait", ms: 200_001 },
+        ],
+      ],
+      [
+        "a note ends",
+        [
+          { type: "wait", ms: 599_999 },
+          { type: "message", deviceId: "synth", message: { type: "note", note: 60, velocity: 100, durationMs: 2 } },
+        ],
+      ],
+    ] as [string, Preset["steps"]][])("throws when %s past the ten-minute limit", (_, steps) => {
+      expect(() => encodePreset(preset(steps), [synth], [synthOnline])).toThrow("longer than 10 minutes");
+    });
+
     it("throws and emits nothing when any step has an out-of-range program", () => {
       expect(() =>
         encodePreset(
@@ -254,11 +322,7 @@ describe("encodePreset", () => {
 
     it("throws on malformed hex", () => {
       expect(() =>
-        encodePreset(
-          preset([{ type: "raw", deviceId: "synth", hex: "F0 7E ZZ" }]),
-          [synth],
-          [synthOnline],
-        ),
+        encodePreset(preset([{ type: "raw", deviceId: "synth", hex: "F0 7E ZZ" }]), [synth], [synthOnline]),
       ).toThrow("non-hex character");
     });
 
@@ -286,26 +350,65 @@ describe("encodePreset", () => {
 
 describe("summarizeSend", () => {
   const sent: SendResult = { isSent: true };
+  const failed: SendResult = { isSent: false, error: "CoreMIDI error" };
 
   it("returns just the preset name when everything was sent and nothing was unavailable", () => {
-    expect(summarizeSend("Verse", [sent, sent], [])).toBe("Verse");
+    expect(summarizeSend("Verse", { recipients: [synth, pedal], unavailable: [] }, [sent, sent])).toBe("Verse");
   });
 
   it("reports a partial send with the unavailable device name (SPEC §5 example)", () => {
-    expect(summarizeSend("Verse", [sent, sent], ["Microcosm"])).toBe(
+    expect(summarizeSend("Verse", { recipients: [synth, pedal], unavailable: ["Microcosm"] }, [sent, sent])).toBe(
       "Verse: sent to 2 of 3. Microcosm not connected",
     );
   });
 
-  it("counts total as sent plus unavailable, not the raw result count", () => {
-    expect(summarizeSend("Chorus", [sent], ["Pedal", "Synth"])).toBe("Chorus: sent to 1 of 3. Pedal, Synth not connected");
+  it("counts devices, not messages", () => {
+    expect(summarizeSend("Verse", { recipients: [synth, synth], unavailable: ["Microcosm"] }, [sent, sent])).toBe(
+      "Verse: sent to 1 of 2. Microcosm not connected",
+    );
   });
 
-  it("reports nothing sent when there were no results and devices were unavailable (SPEC §5 example)", () => {
-    expect(summarizeSend("Verse", [], ["Microcosm"])).toBe("Verse: nothing sent. No devices connected");
+  it("counts two devices that share a name separately", () => {
+    const recipients = [synth, { ...synth, id: "synth-2" }];
+    expect(summarizeSend("Verse", { recipients, unavailable: ["Microcosm"] }, [sent, sent])).toBe(
+      "Verse: sent to 2 of 3. Microcosm not connected",
+    );
   });
 
-  it("reports nothing sent when there are no results and nothing unavailable", () => {
-    expect(summarizeSend("Verse", [], [])).toBe("Verse: nothing sent. No devices connected");
+  it("joins several unavailable names", () => {
+    expect(summarizeSend("Chorus", { recipients: [looper], unavailable: ["Pedal", "Synth"] }, [sent])).toBe(
+      "Chorus: sent to 1 of 3. Pedal, Synth not connected",
+    );
+  });
+
+  it("names a connected device whose message failed", () => {
+    expect(summarizeSend("Verse", { recipients: [synth, pedal], unavailable: [] }, [sent, failed])).toBe(
+      "Verse: sent to 1 of 2. Pedal failed",
+    );
+  });
+
+  it("counts a device as failed when only some of its messages were sent", () => {
+    expect(summarizeSend("Verse", { recipients: [synth, synth, pedal], unavailable: [] }, [sent, failed, sent])).toBe(
+      "Verse: sent to 1 of 2. Synth failed",
+    );
+  });
+
+  it("reports missing and failed devices together", () => {
+    const encoded = { recipients: [synth, pedal], unavailable: ["Microcosm"] };
+    expect(summarizeSend("Verse", encoded, [sent, failed])).toBe(
+      "Verse: sent to 1 of 3. Microcosm not connected. Pedal failed",
+    );
+  });
+
+  it("does not blame the connection when every message failed", () => {
+    expect(summarizeSend("Verse", { recipients: [synth], unavailable: [] }, [failed])).toBe(
+      "Verse: nothing sent. Synth failed",
+    );
+  });
+
+  it("reports nothing sent when no device was connected (SPEC §5 example)", () => {
+    expect(summarizeSend("Verse", { recipients: [], unavailable: ["Microcosm"] }, [])).toBe(
+      "Verse: nothing sent. No devices connected",
+    );
   });
 });

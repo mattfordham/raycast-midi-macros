@@ -5,9 +5,7 @@ import type { PortRef } from "./model";
  * `updatedId` is true when the port was found by name at a new uniqueId, so the caller should
  * persist that id (SPEC §4 step 2); the actual write is deferred to the storage/UI layer.
  */
-export type PortMatch =
-  | { status: "matched"; uniqueId: number; updatedId: boolean }
-  | { status: "unavailable" };
+export type PortMatch = { status: "matched"; uniqueId: number; updatedId: boolean } | { status: "unavailable" };
 
 /**
  * Resolves a device's stored `PortRef` against the currently-listed destinations, following the
