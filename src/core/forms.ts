@@ -58,6 +58,24 @@ export function tagChoices(allTags: string[], selected: string[]): string[] {
   return [...new Set([...allTags, ...selected])].sort();
 }
 
+/**
+ * A macro's tags on submit: the picked tags plus the free-text, comma-separated ones, which Raycast's
+ * TagPicker can't take, trimmed and distinct. `selected` is undefined when the picker is hidden,
+ * because Raycast submits only the fields it renders.
+ */
+export function mergeTags(selected: string[] | undefined, typed: string): string[] {
+  const typedTags = typed
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
+  return [...new Set([...(selected ?? []), ...typedTags])];
+}
+
+/** The macro editor's title for a macro. A new macro opens unnamed, so a blank name gets a stand-in. */
+export function macroTitle(name: string): string {
+  return name.trim() === "" ? "Untitled Macro" : name;
+}
+
 /** What one row of the macro editor's step list shows. `kind` picks the icon. */
 export interface StepItem {
   kind: Step["type"];

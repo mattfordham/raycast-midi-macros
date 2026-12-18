@@ -15,7 +15,7 @@ import {
 import { showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
 import { useState } from "react";
 import { StepForm } from "./components/StepForm";
-import { nameError, replaceStep, stepItem, tagChoices } from "./core/forms";
+import { macroTitle, mergeTags, nameError, replaceStep, stepItem, tagChoices } from "./core/forms";
 import type { Preset, Step } from "./core/model";
 import { encodePreset } from "./core/preset";
 import { loadStore, upsertPreset } from "./storage";
@@ -33,22 +33,19 @@ const MISSING_DEVICE = "Missing device";
  * Create Macro, also reused to edit: `preset` is undefined when creating and the
  * existing macro when editing, so Search Macros' edit action can push this same view.
  *
- * A new macro starts with a short name-and-tags form, which pushes the step editor on submit, so
- * Back/Esc from the editor returns to the details form rather than popping the whole command.
- * Editing an existing macro opens the step editor directly.
+ * Both open the step editor directly, so Back/Esc leaves the macro in one step. A new macro starts
+ * unnamed; its name is asked for when it is first saved, if it hasn't been given one by then.
  *
  * `onSaved` is how a caller that pushed this view refreshes its list after the write. Its presence
  * also marks the view as pushed: with it the editor pops back after saving; without it the view is
  * the root command, where `pop()` would do nothing, so it confirms with a HUD and closes instead.
  */
 export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?: (preset: Preset) => void }) {
-  // Editing an existing macro opens the step editor directly.
-  if (preset) {
-    return <MacroEditor initial={preset} isNew={false} onSaved={onSaved} />;
-  }
-
-  // A new macro starts with name and tags, then pushes the step editor so Back returns here.
-  return <NewMacroDetails onSaved={onSaved} />;
+  // Held in state so the new macro's id is made once, not on every render.
+  const [initial] = useState<Preset>(
+    () => preset ?? { id: crypto.randomUUID(), name: "", tags: [], pinned: false, steps: [] },
+  );
+  return <MacroEditor initial={initial} isNew={!preset} onSaved={onSaved} />;
 }
 
 /**
@@ -69,39 +66,6 @@ function useStoreData() {
 }
 
 /**
- * The first screen of a new macro: the name-and-tags form, which pushes the step editor on submit.
- * The push (rather than a state swap) is what lets Back/Esc from the editor return here.
- */
-function NewMacroDetails({ onSaved }: { onSaved?: (preset: Preset) => void }) {
-  const { push, pop } = useNavigation();
-
-  // When this form was itself pushed (a caller passed `onSaved`), saving in the editor must return
-  // all the way to that caller, not to this details form. The editor pops its own frame, so we pop
-  // this one too before handing the saved macro back to the caller.
-  const handleSaved =
-    onSaved &&
-    ((saved: Preset) => {
-      pop();
-      onSaved(saved);
-    });
-
-  return (
-    <MacroDetailsForm
-      submitTitle="Continue to Steps"
-      onSubmit={(name, tags) =>
-        push(
-          <MacroEditor
-            initial={{ id: crypto.randomUUID(), name, tags, pinned: false, steps: [] }}
-            isNew
-            onSaved={handleSaved || undefined}
-          />,
-        )
-      }
-    />
-  );
-}
-
-/**
  * The step editor: one selectable row per step, each with its device as a pill, plus a row for the
  * macro's name and tags. New steps go at the end and there is no reordering; any step can
  * be edited in place or deleted. Nothing is written until Save, so going back discards the changes.
@@ -115,15 +79,35 @@ function MacroEditor({
   isNew: boolean;
   onSaved?: (preset: Preset) => void;
 }) {
-  const { pop } = useNavigation();
+  const { push, pop } = useNavigation();
   const { devices, isLoading, loaded } = useStoreData();
 
   const [name, setName] = useState(initial.name);
   const [tags, setTags] = useState(initial.tags);
   const [steps, setSteps] = useState<Step[]>(initial.steps);
 
+  /** Saves the macro, first asking for a name if it still has none. */
   async function save() {
-    const next: Preset = { ...initial, name, tags, steps };
+    if (name.trim() === "") {
+      push(
+        <MacroDetailsForm
+          name={name}
+          tags={tags}
+          submitTitle={isNew ? "Create Macro" : "Save Macro"}
+          onSubmit={(nextName, nextTags) => {
+            setName(nextName);
+            setTags(nextTags);
+            pop();
+            void write({ ...initial, name: nextName, tags: nextTags, steps });
+          }}
+        />,
+      );
+      return;
+    }
+    await write({ ...initial, name, tags, steps });
+  }
+
+  async function write(next: Preset) {
     if (!loaded) {
       // Until the devices are read every step looks like it has a missing device, and encodePreset
       // skips those without checking them, so saving now would bypass validation.
@@ -191,7 +175,7 @@ function MacroEditor({
       <List.Section title="Macro">
         <List.Item
           icon={Icon.Music}
-          title={name}
+          title={macroTitle(name)}
           accessories={tags.map((tag) => ({ tag: { value: tag, color: Color.SecondaryText } }))}
           actions={
             <ActionPanel>
@@ -269,7 +253,10 @@ function MacroEditor({
   );
 }
 
-/** Name and tags, the macro's only non-step fields: the first screen of a new macro, and its edit form. */
+/**
+ * Name and tags, the macro's only non-step fields: edited from the step editor, and asked for when
+ * an unnamed macro is saved.
+ */
 function MacroDetailsForm({
   name: initialName = "",
   tags: initialTags = [],
@@ -285,14 +272,7 @@ function MacroDetailsForm({
   const { allTags, isLoading } = useStoreData();
   const { handleSubmit, itemProps, values } = useForm<{ name: string; tags: string[]; newTags: string }>({
     onSubmit(form) {
-      // Free-text, comma-separated tags the user typed are merged into the selection, because
-      // Raycast's TagPicker can only ever select among its rendered children.
-      const typed = form.newTags
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter((tag) => tag.length > 0);
-      const merged = [...new Set([...form.tags, ...typed])];
-      onSubmit(form.name.trim(), merged);
+      onSubmit(form.name.trim(), mergeTags(form.tags, form.newTags));
     },
     initialValues: { name: initialName, tags: initialTags, newTags: "" },
     validation: { name: (value) => nameError(value, "macro") },

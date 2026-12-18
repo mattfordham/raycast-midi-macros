@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { Step } from "../src/core/model";
 import {
   describeStep,
+  macroTitle,
   deviceChoiceError,
   nameError,
   parseDataByte,
   parseWholeNumber,
   replaceStep,
   resolveDeviceId,
+  mergeTags,
   stepItem,
   tagChoices,
 } from "../src/core/forms";
@@ -164,5 +166,27 @@ describe("tagChoices", () => {
 
   it("is empty when no macro has a tag yet, so the form can hide the picker", () => {
     expect(tagChoices([], [])).toEqual([]);
+  });
+});
+
+describe("mergeTags", () => {
+  it("adds the typed comma-separated tags to the selection, trimmed and distinct", () => {
+    expect(mergeTags(["verse"], " chorus, verse ,, outro ")).toEqual(["verse", "chorus", "outro"]);
+  });
+
+  it("treats a missing selection as none, because a hidden tag picker submits no value", () => {
+    expect(mergeTags(undefined, "chorus")).toEqual(["chorus"]);
+    expect(mergeTags(undefined, "")).toEqual([]);
+  });
+});
+
+describe("macroTitle", () => {
+  it("shows the macro's name", () => {
+    expect(macroTitle("Verse")).toBe("Verse");
+  });
+
+  it("stands in for a blank name, since a new macro opens unnamed in the step editor", () => {
+    expect(macroTitle("")).toBe("Untitled Macro");
+    expect(macroTitle("   ")).toBe("Untitled Macro");
   });
 });
