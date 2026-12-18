@@ -147,7 +147,7 @@ Counts are of devices. A device counts as sent only if all of its messages were.
 | Command | Behavior |
 |---|---|
 | **Search Macros** | Lists macros, pinned first. Enter closes Raycast and fires. Other actions: edit, duplicate, pin, delete, create Quicklink, and import/export |
-| **Create Macro** | Form with a name, tags, and a list of steps. Steps can be added, edited, and deleted. New steps go at the end, and there is no reordering |
+| **Create Macro** | A name-and-tags form, then a list of steps, one row per step with its device as a pill. Steps can be added, edited, and deleted. New steps go at the end, and there is no reordering. Editing a macro opens the step list directly |
 | **Manage Devices** | Add, edit, and delete devices, and send a test message. Shows which are connected. Also carries import/export |
 | **Fire Macro** | No-view command that fires the macro a Quicklink names. It takes no arguments; launched directly, it points to Create Quicklink |
 | **Panic** | Sends All Sound Off (CC 120) and All Notes Off (CC 123) on every device's port and channel |

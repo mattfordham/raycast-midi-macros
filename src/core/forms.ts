@@ -1,4 +1,4 @@
-import type { Device } from "./model";
+import type { ChannelMessage, Device, Step, TransportAction } from "./model";
 
 /**
  * The device a step form should actually use. Devices load asynchronously, so a form can mount
@@ -11,4 +11,55 @@ export function resolveDeviceId(selectedId: string, devices: Pick<Device, "id">[
     return selectedId;
   }
   return devices[0]?.id ?? "";
+}
+
+/** What one row of the macro editor's step list shows. `kind` picks the icon. */
+export interface StepItem {
+  kind: Step["type"];
+  title: string;
+  /** The target device's name, shown as a pill. Absent for a wait, which targets no device. */
+  device?: string;
+}
+
+/** Describes a step for the macro editor, naming its device (or flagging one that was deleted). */
+export function stepItem(step: Step, devices: Pick<Device, "id" | "name">[]): StepItem {
+  const item: StepItem = { kind: step.type, title: describeStep(step) };
+  if (step.type !== "wait") {
+    item.device = devices.find((device) => device.id === step.deviceId)?.name ?? "Missing device";
+  }
+  return item;
+}
+
+/** Returns a copy of `steps` with the step at `index` replaced, for editing a step in place. */
+export function replaceStep(steps: Step[], index: number, step: Step): Step[] {
+  return steps.map((current, i) => (i === index ? step : current));
+}
+
+/** A one-line, read-only summary of a step. */
+export function describeStep(step: Step): string {
+  switch (step.type) {
+    case "message":
+      return describeMessage(step.message);
+    case "transport":
+      return `Transport ${describeTransportAction(step.action)}`;
+    case "raw":
+      return `Raw ${step.hex}`;
+    case "wait":
+      return `Wait ${step.ms} ms`;
+  }
+}
+
+function describeMessage(message: ChannelMessage): string {
+  switch (message.type) {
+    case "cc":
+      return `CC ${message.controller} = ${message.value}`;
+    case "note":
+      return `Note ${message.note} vel ${message.velocity} for ${message.durationMs} ms`;
+    case "program":
+      return `Program ${message.program}${message.bank === undefined ? "" : ` bank ${message.bank}`}`;
+  }
+}
+
+function describeTransportAction(action: TransportAction): string {
+  return action.charAt(0).toUpperCase() + action.slice(1);
 }
