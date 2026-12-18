@@ -5,6 +5,10 @@ const STATUS_CONTROL_CHANGE = 0xb0;
 const STATUS_NOTE_ON = 0x90;
 const STATUS_NOTE_OFF = 0x80;
 
+/** Channel Mode controllers that silence a channel: everything sounding, or just held notes. */
+export const CC_ALL_SOUND_OFF = 120;
+export const CC_ALL_NOTES_OFF = 123;
+
 const SYSEX_START = 0xf0;
 const SYSEX_END = 0xf7;
 
@@ -31,7 +35,7 @@ export function requireMilliseconds(ms: number, label: string): number {
  * the device form (users paste manuals' spaced byte pairs), so any run of whitespace is stripped
  * and the remaining digits are read as consecutive bytes — this means "C0 04" and "C004" are equal,
  * and whitespace is never required to fall on a byte boundary. The result must be exactly one
- * complete, valid MIDI message (SPEC §3), because each scheduled message holds only one.
+ * complete, valid MIDI message, because each scheduled message holds only one.
  */
 export function parseHex(hex: string): number[] {
   const digits = hex.replace(/\s+/g, "");
@@ -142,7 +146,7 @@ const CONTROLLER_BANK_LSB = 32; // CC32
 
 /**
  * Bank select messages that precede a Program Change. Which controllers are used, and how `bank`
- * is interpreted, depends on the device's `bankSelect` convention (SPEC §3). `both` treats `bank`
+ * is interpreted, depends on the device's `bankSelect` convention. `both` treats `bank`
  * as a 14-bit value split across CC0 (MSB) and CC32 (LSB); the others treat it as a plain 7-bit CC.
  * Without a bank nothing is sent, so the hardware stays on its current bank.
  */
@@ -179,7 +183,7 @@ export function noteOffBytes(input: { note: number; channel: number }): number[]
   return [status, dataByte(note, "Note"), 0];
 }
 
-// MIDI System Realtime bytes. Realtime transport carries no channel or Record action (SPEC §3).
+// MIDI System Realtime bytes. Realtime transport carries no channel or Record action.
 const REALTIME_START = 0xfa;
 const REALTIME_CONTINUE = 0xfb;
 const REALTIME_STOP = 0xfc;

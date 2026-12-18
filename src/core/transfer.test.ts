@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Device, Preset } from "./model";
 import type { Store } from "./storage";
-import { mergeStores, parseImport, serializeExport, upsertById } from "./transfer";
+import { importStore, mergeStores, parseImport, serializeExport, upsertById } from "./transfer";
 
 const synth: Device = {
   id: "synth",
@@ -226,5 +226,52 @@ describe("mergeStores", () => {
     const result = mergeStores(current, incoming, "replace");
     expect(result.store).toEqual(incoming);
     expect(result.counts).toEqual({ devices: 1, presets: 0 });
+  });
+});
+
+describe("importStore", () => {
+  // A file that carries only a macro, whose step targets a device that exists only locally.
+  const usesSavedSynth: Preset = {
+    id: "solo",
+    name: "Solo",
+    tags: [],
+    pinned: false,
+    steps: [{ type: "message", deviceId: "synth", message: { type: "cc", controller: 1, value: 2 } }],
+  };
+  const file = serializeExport({ schemaVersion: 1, devices: [], presets: [usesSavedSynth] });
+  const current: Store = { schemaVersion: 1, devices: [synth], presets: [] };
+
+  it("lets a merged macro use a device that is already saved", () => {
+    const { store: merged, counts } = importStore(file, current, "merge");
+    expect(merged.devices).toEqual([synth]);
+    expect(merged.presets).toEqual([usesSavedSynth]);
+    expect(counts).toEqual({ devices: 0, presets: 1 });
+  });
+
+  it("rejects a replace whose macros need a device the replace would delete", () => {
+    expect(() => importStore(file, current, "replace")).toThrow(/unknown device "synth"/);
+  });
+});
+
+describe("parseImport step and macro shapes", () => {
+  function withPreset(preset: unknown): string {
+    return JSON.stringify({ format: "midi-macros", schemaVersion: 1, devices: [synth], presets: [preset] });
+  }
+
+  it("names an unknown step type instead of failing obscurely", () => {
+    const raw = withPreset({ ...verse, steps: [{ type: "teleport", deviceId: "synth" }] });
+    expect(() => parseImport(raw)).toThrow('Macro "Verse": step 1 has unknown type "teleport"');
+  });
+
+  it("rejects tags that are not all strings", () => {
+    expect(() => parseImport(withPreset({ ...verse, steps: [], tags: ["ok", 3] }))).toThrow(
+      'Macro "Verse": tags must be strings',
+    );
+  });
+
+  it("rejects a pinned flag that is not a boolean", () => {
+    expect(() => parseImport(withPreset({ ...verse, steps: [], pinned: "yes" }))).toThrow(
+      'Macro "Verse": pinned must be true or false',
+    );
   });
 });

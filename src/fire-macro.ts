@@ -1,4 +1,4 @@
-import { type LaunchProps, LaunchType, showHUD } from "@raycast/api";
+import { type LaunchProps, showHUD } from "@raycast/api";
 import { macroIdFromContext, NO_MACRO_ID_MESSAGE } from "./core/deeplink";
 import { describe } from "./core/errors";
 import { encodePreset, summarizeSend } from "./core/preset";
@@ -10,17 +10,8 @@ import { loadStore } from "./storage";
  * carry the macro id in `launchContext.presetId`. Firing by hand happens in Search Macros, so a
  * direct launch has nothing to fire and says how to create a Quicklink instead.
  */
-export default async function Command({
-  launchContext,
-  launchType,
-}: LaunchProps<{ launchContext: { presetId?: unknown } }>) {
-  const presetId = macroIdFromContext(launchContext);
-  const source = launchType === LaunchType.Background ? "background" : "direct";
-  const outcome = `${source}: ${await fire(presetId)}`;
-
-  // A background launch may not be able to show a HUD, so the log carries the outcome too.
-  console.log(outcome);
-  await showHUD(outcome);
+export default async function Command({ launchContext }: LaunchProps<{ launchContext: { presetId?: unknown } }>) {
+  await showHUD(await fire(macroIdFromContext(launchContext)));
 }
 
 async function fire(presetId: string | undefined): Promise<string> {

@@ -1,6 +1,6 @@
 import type { Device, Preset } from "./model";
 
-/** The current on-disk shape (SPEC §3 "Storage"). `schemaVersion` gates future migrations. */
+/** The current on-disk shape. `schemaVersion` gates future migrations. */
 export interface Store {
   schemaVersion: 1;
   devices: Device[];
@@ -24,7 +24,7 @@ export function parseStore(value: unknown): Store {
 
 /**
  * Brings raw stored data to the current `Store` shape. Only one version exists today, so this is a
- * version gate rather than a migration registry (SPEC §3): an unknown, missing, or future
+ * version gate rather than a migration registry: an unknown, missing, or future
  * `schemaVersion` is rejected by name so the caller can surface which store it choked on.
  */
 export function migrateStore(raw: unknown): Store {

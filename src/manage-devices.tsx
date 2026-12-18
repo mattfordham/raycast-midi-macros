@@ -2,19 +2,15 @@ import { Action, ActionPanel, Color, Icon, Keyboard, List, showToast, Toast } fr
 import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { confirmDeleteDevice, DeviceForm } from "./components/DeviceForm";
 import { TransferActions } from "./components/TransferActions";
-import { encodeControlChange } from "./core/encoding";
+import { CC_ALL_NOTES_OFF, encodeControlChange } from "./core/encoding";
 import { matchDevicePort } from "./core/matching";
 import type { Device } from "./core/model";
 import type { ScheduledMessage } from "./core/sending";
 import { listDestinations, send } from "./midi-bridge";
 import { loadStore } from "./storage";
 
-// All Notes Off (SPEC §6): a safe test message that silences rather than plays, so a stray press
-// cannot leave a note hanging on real gear.
-const CC_ALL_NOTES_OFF = 123;
-
 /**
- * Manage Devices (SPEC §6) is the canonical "what MIDI do I have" view. It loads saved devices and
+ * Manage Devices is the canonical "what MIDI do I have" view. It loads saved devices and
  * the live destination list together, shows each device's connection state, and offers add, edit,
  * test and delete. The live list also powers the port dropdown inside the form.
  */
@@ -103,7 +99,8 @@ export default function Command() {
 }
 
 /**
- * Sends one All Notes Off to a device, resolving its port the same way sending does. An
+ * Sends one All Notes Off to a device, resolving its port the same way sending does. It silences
+ * rather than plays, so a stray press cannot leave a note hanging on real gear. An
  * unavailable device is surfaced as a failure toast rather than sending to a guessed port.
  */
 async function sendTest(device: Device, destinations: Awaited<ReturnType<typeof listDestinations>>) {

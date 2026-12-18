@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "./model";
-import { describeStep, replaceStep, resolveDeviceId, stepItem } from "./forms";
+import { describeStep, parseDataByte, parseWholeNumber, replaceStep, resolveDeviceId, stepItem } from "./forms";
 
 const first = { id: "dev-1" };
 const second = { id: "dev-2" };
@@ -80,5 +80,30 @@ describe("replaceStep", () => {
     const steps = [locate, pause];
     replaceStep(steps, 0, play);
     expect(steps).toEqual([locate, pause]);
+  });
+});
+
+describe("parseWholeNumber", () => {
+  it("reads a plain whole number, ignoring surrounding spaces", () => {
+    expect(parseWholeNumber(" 250 ", "Wait", 0)).toBe(250);
+  });
+
+  it.each(["", "  ", "1.5", "-1", "0x10", "1e2", "12ms"])("rejects %j", (raw) => {
+    expect(() => parseWholeNumber(raw, "Wait", 0)).toThrow(`Wait must be a whole number 0 or more, got "${raw}"`);
+  });
+
+  it("enforces the minimum", () => {
+    expect(() => parseWholeNumber("0", "Program", 1)).toThrow("Program must be a whole number 1 or more");
+  });
+});
+
+describe("parseDataByte", () => {
+  it("reads 0-127", () => {
+    expect(parseDataByte("0", "Note")).toBe(0);
+    expect(parseDataByte("127", "Note")).toBe(127);
+  });
+
+  it.each(["", "128", "0x10", "1e2", "-1"])("rejects %j", (raw) => {
+    expect(() => parseDataByte(raw, "Note")).toThrow(`Note must be 0-127, got "${raw}"`);
   });
 });

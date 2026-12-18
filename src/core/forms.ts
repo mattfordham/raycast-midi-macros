@@ -60,6 +60,28 @@ function describeMessage(message: ChannelMessage): string {
   }
 }
 
-function describeTransportAction(action: TransportAction): string {
+export function describeTransportAction(action: TransportAction): string {
   return action.charAt(0).toUpperCase() + action.slice(1);
+}
+
+/**
+ * Reads a form's whole-number field. Only plain digits count, so a blank field is an error rather
+ * than `Number("")`'s silent 0, and "0x10" or "1e2" are not read as numbers the user never typed.
+ */
+export function parseWholeNumber(raw: string, label: string, min: number): number {
+  const trimmed = raw.trim();
+  const value = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || value < min) {
+    throw new Error(`${label} must be a whole number ${min} or more, got "${raw}"`);
+  }
+  return value;
+}
+
+/** Reads a form field that must be one 7-bit MIDI data byte (0-127). */
+export function parseDataByte(raw: string, label: string): number {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed) || Number(trimmed) > 127) {
+    throw new Error(`${label} must be 0-127, got "${raw}"`);
+  }
+  return Number(trimmed);
 }

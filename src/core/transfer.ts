@@ -1,12 +1,12 @@
 import { encodeChannelMessage } from "./encoding";
-import type { ChannelMessage, Device, Preset, TransportAction, TransportProfile } from "./model";
+import type { ChannelMessage, Device, Preset, Step, TransportAction, TransportProfile } from "./model";
 import { encodePreset } from "./preset";
 import { migrateStore, type Store } from "./storage";
 
 /** The marker that tells an import this JSON is one of our exports, not some other store envelope. */
 const FORMAT = "midi-macros";
 
-/** The on-disk export envelope: the store, plus a format marker and a timestamp (SPEC §6 "Later"). */
+/** The on-disk export envelope: the store, plus a format marker and a timestamp. */
 interface ExportEnvelope extends Store {
   format: typeof FORMAT;
   exportedAt: string;
@@ -28,7 +28,7 @@ export function serializeExport(store: Store): string {
 }
 
 /**
- * Parses untrusted export JSON into a Store, validating in depth (SPEC §6). Unlike `parseStore`,
+ * Parses untrusted export JSON into a Store, validating in depth. Unlike `parseStore`,
  * which only checks the envelope because the encoder re-validates at send time, an import is the one
  * place every device and step is checked up front: a bad import must be rejected whole rather than
  * saved and discovered later when a preset fires.
@@ -70,6 +70,7 @@ export function parseImport(raw: string, existingDevices: Device[] = []): Store 
 const BANK_SELECT_VALUES: readonly Device["bankSelect"][] = ["none", "cc0", "cc32", "both"];
 const TRANSPORT_TYPES = ["none", "realtime", "mmc", "custom"] as const;
 const TRANSPORT_ACTIONS: readonly TransportAction[] = ["play", "stop", "continue", "record"];
+const STEP_TYPES: readonly Step["type"][] = ["message", "transport", "raw", "wait"];
 
 function validateDevice(device: Device, index: number): void {
   const where = `Device ${index + 1}`;
@@ -128,6 +129,17 @@ function validatePreset(preset: Preset, devices: Device[]): void {
   if (!Array.isArray(preset.tags) || !Array.isArray(preset.steps)) {
     throw new Error(`Macro "${preset.name ?? preset.id}": tags and steps must be arrays`);
   }
+  if (!preset.tags.every((tag) => typeof tag === "string")) {
+    throw new Error(`Macro "${preset.name}": tags must be strings`);
+  }
+  if (typeof preset.pinned !== "boolean") {
+    throw new Error(`Macro "${preset.name}": pinned must be true or false`);
+  }
+  preset.steps.forEach((step, index) => {
+    if (!STEP_TYPES.includes(step?.type)) {
+      throw new Error(`Macro "${preset.name}": step ${index + 1} has unknown type "${String(step?.type)}"`);
+    }
+  });
 
   // Every non-wait step's deviceId must resolve to a known device, or the preset could never fire.
   for (const step of preset.steps) {
@@ -173,6 +185,16 @@ export function mergeStores(current: Store, incoming: Store, mode: MergeMode): M
     presets = upsertById(presets, preset);
   }
   return { store: { schemaVersion: current.schemaVersion, devices, presets }, counts };
+}
+
+/**
+ * Parses an export file and combines it with the current store, as the import actions do. A merge
+ * keeps the saved devices, so the file's macros may use them; a replace deletes them, so the file
+ * must carry every device its macros use.
+ */
+export function importStore(raw: string, current: Store, mode: MergeMode): MergeResult {
+  const incoming = parseImport(raw, mode === "merge" ? current.devices : []);
+  return mergeStores(current, incoming, mode);
 }
 
 /**

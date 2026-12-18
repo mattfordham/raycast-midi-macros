@@ -2,7 +2,8 @@ import { Action, ActionPanel, Form, Icon, useNavigation } from "@raycast/api";
 import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import { parseHex } from "../core/encoding";
-import { resolveDeviceId } from "../core/forms";
+import { describe } from "../core/errors";
+import { describeTransportAction, parseDataByte, parseWholeNumber, resolveDeviceId } from "../core/forms";
 import type { ChannelMessage, Step, TransportAction } from "../core/model";
 import { loadDevices } from "../storage";
 
@@ -25,7 +26,7 @@ const MESSAGE_TYPES: { value: MessageType; title: string }[] = [
 const TRANSPORT_ACTIONS: TransportAction[] = ["play", "stop", "continue", "record"];
 
 /**
- * Edits ONE step of a macro (SPEC §6), pushed from Create Macro. A single type dropdown drives
+ * Edits ONE step of a macro, pushed from Create Macro. A single type dropdown drives
  * which fields matter; all fields stay mounted (Raycast forms cannot cleanly unmount mid-render) and
  * the irrelevant ones are simply ignored when the step is built on submit. Devices are loaded here
  * rather than passed in: a pushed view keeps the props it was pushed with, so a list handed down
@@ -97,7 +98,7 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
         return { type: "raw", deviceId, hex: hex.trim() };
       }
       case "wait":
-        return { type: "wait", ms: requireInteger(ms, "Wait", 0) };
+        return { type: "wait", ms: parseWholeNumber(ms, "Wait", 0) };
     }
   }
 
@@ -106,22 +107,22 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
       case "cc":
         return {
           type: "cc",
-          controller: requireDataByte(controller, "Controller"),
-          value: requireDataByte(ccValue, "Value"),
+          controller: parseDataByte(controller, "Controller"),
+          value: parseDataByte(ccValue, "Value"),
         };
       case "note":
         return {
           type: "note",
-          note: requireDataByte(note, "Note"),
-          velocity: requireDataByte(velocity, "Velocity"),
-          durationMs: requireInteger(durationMs, "Duration", 0),
+          note: parseDataByte(note, "Note"),
+          velocity: parseDataByte(velocity, "Velocity"),
+          durationMs: parseWholeNumber(durationMs, "Duration", 0),
         };
       case "program": {
         const trimmedBank = bank.trim();
         return {
           type: "program",
-          program: requireInteger(program, "Program", 0),
-          bank: trimmedBank === "" ? undefined : requireInteger(trimmedBank, "Bank", 0),
+          program: parseWholeNumber(program, "Program", 0),
+          bank: trimmedBank === "" ? undefined : parseWholeNumber(trimmedBank, "Bank", 0),
         };
       }
     }
@@ -214,7 +215,7 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
           onChange={(value) => setAction(value as TransportAction)}
         >
           {TRANSPORT_ACTIONS.map((value) => (
-            <Form.Dropdown.Item key={value} value={value} title={titleCase(value)} />
+            <Form.Dropdown.Item key={value} value={value} title={describeTransportAction(value)} />
           ))}
         </Form.Dropdown>
       )}
@@ -255,30 +256,4 @@ function requireDevice(deviceId: string): void {
   if (deviceId.trim() === "") {
     throw new Error("Choose a device");
   }
-}
-
-/** A non-negative-or-min integer field. `min` guards wait/duration (0) and the like. */
-function requireInteger(raw: string, label: string, min: number): number {
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < min) {
-    throw new Error(`${label} must be a whole number ${min} or more, got "${raw}"`);
-  }
-  return value;
-}
-
-/** A single 7-bit MIDI data byte (0-127). */
-function requireDataByte(raw: string, label: string): number {
-  const value = Number(raw.trim());
-  if (!Number.isInteger(value) || value < 0 || value > 127) {
-    throw new Error(`${label} must be 0-127, got "${raw}"`);
-  }
-  return value;
-}
-
-function titleCase(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

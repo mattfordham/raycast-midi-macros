@@ -1,7 +1,6 @@
 import { LocalStorage } from "@raycast/api";
 import type { Device, Preset } from "./core/model";
 import { migrateStore, type Store } from "./core/storage";
-// upsertById lives in core so it can be unit-tested without Raycast; re-exported for existing callers.
 import { upsertById } from "./core/transfer";
 
 /**
@@ -68,5 +67,3 @@ export async function deletePreset(id: string): Promise<void> {
   const store = await loadStore();
   await saveStore({ ...store, presets: store.presets.filter((preset) => preset.id !== id) });
 }
-
-export { upsertById };

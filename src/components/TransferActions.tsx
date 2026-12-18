@@ -17,12 +17,11 @@ import { readFile, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
 import { useState } from "react";
-import { describe } from "../core/errors";
-import { mergeStores, parseImport, serializeExport, type MergeCounts } from "../core/transfer";
+import { importStore, serializeExport, type MergeCounts, type MergeMode } from "../core/transfer";
 import { loadStore, saveStore } from "../storage";
 
 /**
- * JSON import/export actions (SPEC §6). These are shared by
+ * JSON import/export actions. These are shared by
  * Search Macros and Manage Devices so the same store can be moved from either view. `revalidate`
  * refreshes the host list after an import changes the saved store.
  */
@@ -85,7 +84,7 @@ function describeCounts(counts: MergeCounts): string {
  * validated in depth before anything is written, confirmed with counts (replace is a destructive
  * confirm), then merged, saved, and the host list revalidated.
  */
-function ImportForm({ mode, revalidate }: { mode: "merge" | "replace"; revalidate: () => void }) {
+function ImportForm({ mode, revalidate }: { mode: MergeMode; revalidate: () => void }) {
   const { pop } = useNavigation();
   const [files, setFiles] = useState<string[]>([]);
 
@@ -97,20 +96,18 @@ function ImportForm({ mode, revalidate }: { mode: "merge" | "replace"; revalidat
     }
     try {
       const raw = await readFile(path, "utf8");
-      const current = await loadStore();
-      const incoming = parseImport(raw, current.devices);
-      const { store, counts } = mergeStores(current, incoming, mode);
+      const { store, counts } = importStore(raw, await loadStore(), mode);
 
       const confirmed =
         mode === "replace"
           ? await confirmAlert({
               title: "Replace everything?",
-              message: `This replaces your saved store with ${describeCounts(counts)}. This cannot be undone.`,
+              message: `This replaces all your devices and macros with ${describeCounts(counts)}. This cannot be undone.`,
               primaryAction: { title: "Replace All", style: Alert.ActionStyle.Destructive },
             })
           : await confirmAlert({
               title: "Import this file?",
-              message: `Merge in ${describeCounts(counts)}. Entries with the same id are overwritten.`,
+              message: `Merge in ${describeCounts(counts)}. Saved devices and macros that also appear in the file are updated.`,
               primaryAction: { title: "Import" },
             });
       if (!confirmed) return;
@@ -124,7 +121,7 @@ function ImportForm({ mode, revalidate }: { mode: "merge" | "replace"; revalidat
       revalidate();
       pop();
     } catch (error) {
-      await showFailureToast(new Error(describe(error)), { title: "Import failed" });
+      await showFailureToast(error, { title: "Import failed" });
     }
   }
 
@@ -144,8 +141,8 @@ function ImportForm({ mode, revalidate }: { mode: "merge" | "replace"; revalidat
         title={mode === "replace" ? "Replace All" : "Import"}
         text={
           mode === "replace"
-            ? "Pick a midi-macros export to replace your entire store."
-            : "Pick a midi-macros export to merge into your store. Matching ids are overwritten."
+            ? "Pick a MIDI Macros export to replace all your devices and macros."
+            : "Pick a MIDI Macros export to merge in. Saved devices and macros that also appear in the file are updated."
         }
       />
       <Form.FilePicker id="file" title="File" allowMultipleSelection={false} value={files} onChange={setFiles} />

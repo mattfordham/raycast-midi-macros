@@ -28,7 +28,7 @@ export interface EncodedPreset {
 }
 
 /**
- * Encodes a preset into a batch of scheduled MIDI messages (SPEC §5).
+ * Encodes a preset into a batch of scheduled MIDI messages.
  *
  * Validation is all-or-nothing: every step whose device resolves to a Device is encoded up front,
  * so a single invalid step (bad value or timing, malformed hex, unsupported transport) throws and
@@ -37,7 +37,7 @@ export interface EncodedPreset {
  * that must not hide a broken preset.
  *
  * Waits never emit a message but always advance the cumulative offset, so partial sends keep the
- * same timing as a full send (SPEC §5 "Waits still apply").
+ * same timing as a full send.
  */
 export function encodePreset(preset: Preset, devices: Device[], destinations: Destination[]): EncodedPreset {
   const byId = new Map(devices.map((device) => [device.id, device]));
@@ -103,7 +103,7 @@ function encodeStep(step: Exclude<Step, { type: "wait" }>, device: Device): Time
 }
 
 /**
- * Builds the SPEC §5 feedback string for a completed send. `results` is what Swift returned for the
+ * Builds the HUD text for a completed send. `results` is what Swift returned for the
  * encoded messages, in the same order. Counts are of devices, and a device counts as sent only if
  * all of its messages were.
  */

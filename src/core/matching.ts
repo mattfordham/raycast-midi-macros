@@ -3,13 +3,13 @@ import type { PortRef } from "./model";
 
 /**
  * `updatedId` is true when the port was found by name at a new uniqueId, so the caller should
- * persist that id (SPEC §4 step 2); the actual write is deferred to the storage/UI layer.
+ * persist that id; the actual write is deferred to the storage/UI layer.
  */
 export type PortMatch = { status: "matched"; uniqueId: number; updatedId: boolean } | { status: "unavailable" };
 
 /**
- * Resolves a device's stored `PortRef` against the currently-listed destinations, following the
- * SPEC §4 order. CoreMIDI remembers unplugged gear and short names repeat across interfaces, so an
+ * Resolves a device's stored `PortRef` against the currently-listed destinations, trying the
+ * stored id first, then the name. CoreMIDI remembers unplugged gear and short names repeat across interfaces, so an
  * offline destination is never a match and an ambiguous name (several online with the same name) is
  * treated as unavailable rather than guessed at.
  */

@@ -216,7 +216,7 @@ describe("encodePreset", () => {
     expect(result.unavailable).toEqual(["ghost"]);
   });
 
-  it("still advances the offset through a wait when a neighbouring step is skipped (SPEC: waits still apply)", () => {
+  it("still advances the offset through a wait when a neighbouring step is skipped", () => {
     const result = encodePreset(
       preset([
         { type: "message", deviceId: "looper", message: { type: "cc", controller: 1, value: 1 } }, // skipped
@@ -231,7 +231,7 @@ describe("encodePreset", () => {
     expect(result.unavailable).toEqual(["Microcosm"]);
   });
 
-  it("sends to the other two devices when one of three is unavailable, preserving wait timing (SPEC §9)", () => {
+  it("sends to the other two devices when one of three is unavailable, preserving wait timing", () => {
     const result = encodePreset(
       preset([
         { type: "message", deviceId: "synth", message: { type: "program", program: 3 } },
@@ -380,7 +380,7 @@ describe("summarizeSend", () => {
     expect(summarizeSend("Verse", { recipients: [synth, pedal], unavailable: [] }, [sent, sent])).toBe("Verse");
   });
 
-  it("reports a partial send with the unavailable device name (SPEC §5 example)", () => {
+  it("reports a partial send with the unavailable device name", () => {
     expect(summarizeSend("Verse", { recipients: [synth, pedal], unavailable: ["Microcosm"] }, [sent, sent])).toBe(
       "Verse: sent to 2 of 3. Microcosm not connected",
     );
@@ -430,7 +430,7 @@ describe("summarizeSend", () => {
     );
   });
 
-  it("reports nothing sent when no device was connected (SPEC §5 example)", () => {
+  it("reports nothing sent when no device was connected", () => {
     expect(summarizeSend("Verse", { recipients: [], unavailable: ["Microcosm"] }, [])).toBe(
       "Verse: nothing sent. No devices connected",
     );

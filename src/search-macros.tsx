@@ -22,7 +22,7 @@ import { listDestinations, send } from "./midi-bridge";
 import { deletePreset, loadStore, upsertPreset } from "./storage";
 
 /**
- * Search Macros (SPEC §6): the primary stage view. Pinned macros sort to the top, and the default
+ * Search Macros: the primary stage view. Pinned macros sort to the top, and the default
  * action fires the selected macro the same way Fire Macro does. The ActionPanel also carries edit,
  * duplicate, pin/unpin, delete, and a Create Quicklink that encodes a Fire Macro deeplink so a
  * macro can be bound to a Raycast hotkey. Macros are stored as `Preset`s internally.

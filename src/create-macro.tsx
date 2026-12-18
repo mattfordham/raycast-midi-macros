@@ -29,7 +29,7 @@ const STEP_ICONS: Record<Step["type"], Icon> = {
 const MISSING_DEVICE = "Missing device";
 
 /**
- * Create Macro (SPEC §6), also reused to edit: `preset` is undefined when creating and the
+ * Create Macro, also reused to edit: `preset` is undefined when creating and the
  * existing macro when editing, so Search Macros' edit action can push this same view.
  *
  * A new macro starts with a short name-and-tags form, then this same view swaps to the step editor
@@ -55,7 +55,7 @@ export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?
 
 /**
  * The step editor: one selectable row per step, each with its device as a pill, plus a row for the
- * macro's name and tags. New steps go at the end and there is no reordering (SPEC §6); any step can
+ * macro's name and tags. New steps go at the end and there is no reordering; any step can
  * be edited in place or deleted. Nothing is written until Save, so going back discards the changes.
  */
 function MacroEditor({

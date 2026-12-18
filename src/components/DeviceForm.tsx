@@ -6,13 +6,17 @@ import type { ChannelMessage, Device, Preset, TransportAction, TransportProfile 
 import { deleteDevice, upsertDevice } from "../storage";
 import { listDestinations } from "../midi-bridge";
 
-/** Transport profile types the form can build. `custom` is edited only minimally (see below). */
 type TransportType = TransportProfile["type"];
 
-const BANK_SELECTS: Device["bankSelect"][] = ["none", "cc0", "cc32", "both"];
+const BANK_SELECTS: { value: Device["bankSelect"]; title: string }[] = [
+  { value: "none", title: "None" },
+  { value: "cc0", title: "CC 0 (MSB)" },
+  { value: "cc32", title: "CC 32 (LSB)" },
+  { value: "both", title: "CC 0 and CC 32 (14-bit)" },
+];
 
 /**
- * Add/edit form for a device (SPEC §3). The same form serves both: `device` is undefined when
+ * Add/edit form for a device. The same form serves both: `device` is undefined when
  * adding and the existing device when editing. `onSaved` lets the caller revalidate its list once
  * the store changes, since this form owns the write.
  */
@@ -37,6 +41,9 @@ export function DeviceForm({ device, onSaved }: { device?: Device; onSaved?: () 
   const [portError, setPortError] = useState<string>();
 
   const portOptions = buildPortOptions(destinations, device?.port);
+
+  // Custom transport has no editor: it only arrives through an import, and is kept intact on edit.
+  const hasCustomTransport = device?.transport.type === "custom";
 
   async function handleSubmit() {
     const trimmedName = name.trim();
@@ -140,8 +147,8 @@ export function DeviceForm({ device, onSaved }: { device?: Device; onSaved?: () 
         value={bankSelect}
         onChange={(value) => setBankSelect(value as Device["bankSelect"])}
       >
-        {BANK_SELECTS.map((value) => (
-          <Form.Dropdown.Item key={value} value={value} title={value} />
+        {BANK_SELECTS.map((option) => (
+          <Form.Dropdown.Item key={option.value} value={option.value} title={option.title} />
         ))}
       </Form.Dropdown>
       <Form.Separator />
@@ -154,7 +161,7 @@ export function DeviceForm({ device, onSaved }: { device?: Device; onSaved?: () 
         <Form.Dropdown.Item value="none" title="None" />
         <Form.Dropdown.Item value="realtime" title="Realtime (Start, Stop, Continue)" />
         <Form.Dropdown.Item value="mmc" title="MMC (Play, Stop, Record)" />
-        <Form.Dropdown.Item value="custom" title="Custom" />
+        {hasCustomTransport && <Form.Dropdown.Item value="custom" title="Custom (from import)" />}
       </Form.Dropdown>
       {transportType === "realtime" && (
         <Form.Description
@@ -172,14 +179,7 @@ export function DeviceForm({ device, onSaved }: { device?: Device; onSaved?: () 
         />
       )}
       {transportType === "custom" && (
-        <Form.Description
-          title=" "
-          text={
-            device?.transport.type === "custom"
-              ? "This device's custom transport actions are preserved. Editing per-action messages here is not yet supported."
-              : "Custom transport keeps per-action messages. A full editor is not yet available, so a saved custom profile starts with no actions."
-          }
-        />
+        <Form.Description title=" " text="This device's custom transport messages are kept as they are." />
       )}
     </Form>
   );
@@ -212,7 +212,7 @@ function buildPortOptions(destinations: Destination[], storedPort?: Device["port
 
 /**
  * Turns the form's transport fields into a `TransportProfile`. A `custom` profile keeps whatever
- * actions the device already had (the form has no per-action editor yet), so editing an existing
+ * actions the device already had (the form has no per-action editor), so editing an existing
  * custom device never silently drops its actions.
  */
 function buildTransport(type: TransportType, mmcDeviceId: string, existing?: TransportProfile): TransportProfile {
@@ -237,7 +237,7 @@ function buildTransport(type: TransportType, mmcDeviceId: string, existing?: Tra
 }
 
 /**
- * SPEC §3: a device used by any macro cannot be deleted without a warning. Lists the macros that
+ * A device used by any macro is never deleted without a warning. Lists the macros that
  * reference the device in a step, confirms, then deletes. Returns whether the delete happened so
  * the caller can revalidate only on success.
  */

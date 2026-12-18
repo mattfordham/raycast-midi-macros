@@ -14,7 +14,7 @@ macOS only. Output only: the extension sends MIDI but does not listen for it.
 2. Open **Manage Devices** and choose **Add Device**. For each device, pick the port and channel, and set:
    - **Program Base**: the number your hardware shows for its first program (0 or 1).
    - **Bank Select**: how the device expects bank changes (none, CC 0, CC 32, or both).
-   - **Transport**: Realtime (Start/Stop/Continue), MMC, Custom (a CC or other channel message per action), or None.
+   - **Transport**: Realtime (Start/Stop/Continue), MMC (Play/Stop/Record), or None.
 3. Use **Send Test** to check that the device responds.
 4. Open **Create Macro**, give it a name, and add steps.
 
