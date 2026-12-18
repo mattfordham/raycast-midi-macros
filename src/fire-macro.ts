@@ -1,21 +1,20 @@
 import { type LaunchProps, LaunchType, showHUD } from "@raycast/api";
+import { macroIdFromContext, NO_MACRO_ID_MESSAGE } from "./core/deeplink";
 import { describe } from "./core/errors";
 import { encodePreset, summarizeSend } from "./core/preset";
 import { listDestinations, send } from "./midi-bridge";
 import { loadStore } from "./storage";
 
 /**
- * Fire Macro is driven two ways: Quicklinks and hotkeys carry the macro id in
- * `launchContext.presetId` (macros are stored as `Preset`s internally), and a manual palette launch
- * can type it as the `macro` argument. The context wins when both are present, since that is the
- * automated path the design rests on.
+ * Fire Macro exists as the no-view target for Quicklinks (and the hotkeys assigned to them), which
+ * carry the macro id in `launchContext.presetId`. Firing by hand happens in Search Macros, so a
+ * direct launch has nothing to fire and says how to create a Quicklink instead.
  */
 export default async function Command({
   launchContext,
   launchType,
-  arguments: args,
-}: LaunchProps<{ arguments: Arguments.FireMacro; launchContext: { presetId?: string } }>) {
-  const presetId = typeof launchContext?.presetId === "string" ? launchContext.presetId : args?.macro?.trim();
+}: LaunchProps<{ launchContext: { presetId?: unknown } }>) {
+  const presetId = macroIdFromContext(launchContext);
   const source = launchType === LaunchType.Background ? "background" : "direct";
   const outcome = `${source}: ${await fire(presetId)}`;
 
@@ -26,7 +25,7 @@ export default async function Command({
 
 async function fire(presetId: string | undefined): Promise<string> {
   if (!presetId) {
-    return "nothing sent. No macro id given";
+    return `nothing sent. ${NO_MACRO_ID_MESSAGE}`;
   }
 
   let encoded: ReturnType<typeof encodePreset>;

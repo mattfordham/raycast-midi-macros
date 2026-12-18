@@ -25,7 +25,7 @@ Some gear needs a short wait between a Program Change and a CC that follows it. 
 - **Search Macros**: find, fire, edit, duplicate, pin and delete macros. Press Enter to fire.
 - **Create Macro**: build a macro from a list of steps.
 - **Manage Devices**: add, edit, delete and test devices. Shows which devices are connected.
-- **Fire Macro**: fires a macro by ID with no window. Used by Quicklinks.
+- **Fire Macro**: fires a macro with no window when you open its Quicklink. It does nothing on its own: create a Quicklink from Search Macros.
 - **Panic**: sends All Sound Off (CC 120) and All Notes Off (CC 123) to every device. Not all gear responds to these.
 
 ## Quicklinks and hotkeys

@@ -34,16 +34,8 @@
     {
       "name": "fire-macro",
       "title": "Fire Macro",
-      "description": "Fire a saved MIDI macro by its ID, for Quicklinks and hotkeys.",
-      "mode": "no-view",
-      "arguments": [
-        {
-          "name": "macro",
-          "type": "text",
-          "placeholder": "Macro ID",
-          "required": false
-        }
-      ]
+      "description": "Fires a macro from a Quicklink or hotkey. Create one from Search Macros.",
+      "mode": "no-view"
     },
     {
       "name": "panic",
