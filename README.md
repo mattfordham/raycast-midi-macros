@@ -1,4 +1,4 @@
-# MIDI Macros
+# Raycast MIDI Macros
 
 Send MIDI to your pedals, synths and other gear from saved macros.
 
@@ -48,14 +48,6 @@ To fire a macro without opening Raycast:
 The whole file is checked before anything is saved. If any device or step is invalid, nothing is imported.
 
 Use export to back up your data, or to move it to another Mac.
-
-## Migrating from Raycast MIDI
-
-This extension used to be called Raycast MIDI. Raycast stores data per extension, so devices and macros saved under the old name do not carry over automatically, and old Quicklinks and hotkeys stop working.
-
-1. In the old Raycast MIDI extension, run **Export to File**.
-2. In MIDI Macros, run **Import from File** and choose that file.
-3. Recreate your Quicklinks from **Search Macros**, and assign their hotkeys again.
 
 ## Requirements
 
