@@ -9,6 +9,7 @@ import {
   replaceStep,
   resolveDeviceId,
   stepItem,
+  tagChoices,
 } from "../src/core/forms";
 
 const first = { id: "dev-1" };
@@ -153,5 +154,15 @@ describe("parseDataByte", () => {
 
   it.each(["", "128", "0x10", "1e2", "-1"])("rejects %j", (raw) => {
     expect(() => parseDataByte(raw, "Note")).toThrow(`Note must be 0-127, got "${raw}"`);
+  });
+});
+
+describe("tagChoices", () => {
+  it("offers every known tag plus any selected tag, distinct and sorted", () => {
+    expect(tagChoices(["verse", "chorus"], ["outro", "verse"])).toEqual(["chorus", "outro", "verse"]);
+  });
+
+  it("is empty when no macro has a tag yet, so the form can hide the picker", () => {
+    expect(tagChoices([], [])).toEqual([]);
   });
 });

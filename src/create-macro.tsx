@@ -15,7 +15,7 @@ import {
 import { showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
 import { useState } from "react";
 import { StepForm } from "./components/StepForm";
-import { nameError, replaceStep, stepItem } from "./core/forms";
+import { nameError, replaceStep, stepItem, tagChoices } from "./core/forms";
 import type { Preset, Step } from "./core/model";
 import { encodePreset } from "./core/preset";
 import { loadStore, upsertPreset } from "./storage";
@@ -298,9 +298,10 @@ function MacroDetailsForm({
     validation: { name: (value) => nameError(value, "macro") },
   });
 
-  // Choices are every known tag — the union across all macros plus anything already selected (an
-  // edited macro may carry a tag no longer used elsewhere) — kept distinct from the selected values.
-  const choices = [...new Set([...allTags, ...values.tags])].sort();
+  // With no tags anywhere yet the picker would be an empty box with nothing to pick, so it is
+  // hidden and new tags are typed in the text field alone.
+  const choices = tagChoices(allTags, values.tags);
+  const hasChoices = choices.length > 0;
 
   return (
     <Form
@@ -312,16 +313,18 @@ function MacroDetailsForm({
       }
     >
       <Form.TextField {...itemProps.name} title="Name" placeholder="Verse" />
-      <Form.TagPicker {...itemProps.tags} title="Tags">
-        {choices.map((tag) => (
-          <Form.TagPicker.Item key={tag} value={tag} title={tag} />
-        ))}
-      </Form.TagPicker>
+      {hasChoices && (
+        <Form.TagPicker {...itemProps.tags} title="Tags">
+          {choices.map((tag) => (
+            <Form.TagPicker.Item key={tag} value={tag} title={tag} />
+          ))}
+        </Form.TagPicker>
+      )}
       <Form.TextField
         {...itemProps.newTags}
-        title="New Tags"
+        title={hasChoices ? "New Tags" : "Tags"}
         placeholder="chorus, outro"
-        info="Comma-separated. Added to the tags above when you submit."
+        info={hasChoices ? "Comma-separated. Added to the tags above when you submit." : "Comma-separated."}
       />
     </Form>
   );

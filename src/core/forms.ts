@@ -49,6 +49,15 @@ export function nameError(value: string | undefined, noun: "macro" | "device"): 
   return (value ?? "").trim() === "" ? `Give the ${noun} a name` : undefined;
 }
 
+/**
+ * The tag picker's choices: every tag used by any macro plus anything already selected (an edited
+ * macro may carry a tag no longer used elsewhere), distinct and sorted. Empty means there is
+ * nothing to pick yet.
+ */
+export function tagChoices(allTags: string[], selected: string[]): string[] {
+  return [...new Set([...allTags, ...selected])].sort();
+}
+
 /** What one row of the macro editor's step list shows. `kind` picks the icon. */
 export interface StepItem {
   kind: Step["type"];
