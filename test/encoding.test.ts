@@ -6,8 +6,8 @@ import {
   noteOffBytes,
   noteOnBytes,
   parseHex,
-} from "./encoding";
-import type { TransportProfile } from "./model";
+} from "../src/core/encoding";
+import type { TransportProfile } from "../src/core/model";
 
 describe("encodeProgramChange", () => {
   it("subtracts programBase 1 so the hardware's first program maps to data byte 0", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Device, Preset } from "./model";
-import type { Store } from "./storage";
-import { importStore, mergeStores, parseImport, serializeExport, upsertById } from "./transfer";
+import type { Device, Preset } from "../src/core/model";
+import type { Store } from "../src/core/storage";
+import { importStore, mergeStores, parseImport, serializeExport, upsertById } from "../src/core/transfer";
 
 const synth: Device = {
   id: "synth",
@@ -129,6 +129,31 @@ describe("parseImport", () => {
       ).toThrow();
     });
 
+    it("accepts a custom transport Program action at program 0, which uses base-0 encoding", () => {
+      // encodeTransport encodes custom actions with programBase 0, so Program 0 is valid even on a
+      // device whose own programBase is 1 (where 0 - 1 = -1 would otherwise be rejected).
+      const raw = JSON.stringify({
+        format: "midi-macros",
+        schemaVersion: 1,
+        devices: [{ ...pedal, transport: { type: "custom", actions: { play: { type: "program", program: 0 } } } }],
+        presets: [],
+      });
+      expect(parseImport(raw).devices).toHaveLength(1);
+    });
+
+    it("rejects a custom transport with no actions object", () => {
+      expect(importWithDevice({ ...pedal, transport: { type: "custom" } })).toThrow();
+    });
+
+    it("rejects a custom transport action with an unknown message type", () => {
+      expect(
+        importWithDevice({
+          ...pedal,
+          transport: { type: "custom", actions: { play: { type: "sysex", data: [1, 2] } } },
+        }),
+      ).toThrow();
+    });
+
     it("accepts valid devices of every transport type", () => {
       const devices = [
         synth,
@@ -155,20 +180,18 @@ describe("parseImport", () => {
       expect(importWithPreset(bad)).toThrow();
     });
 
-    it("rejects a step whose deviceId resolves to nothing", () => {
-      const bad: Preset = {
+    it("accepts a step whose deviceId resolves to nothing (a backup made after the device was deleted)", () => {
+      // An export taken after a device was deleted must round-trip through import without throwing;
+      // the step becomes unavailable ("Missing device") at fire time rather than blocking the restore.
+      const orphaned: Preset = {
         ...verse,
         steps: [{ type: "transport", deviceId: "ghost", action: "play" }],
       };
-      expect(importWithPreset(bad)).toThrow(/ghost/);
+      const raw = JSON.stringify({ format: "midi-macros", schemaVersion: 1, devices: [], presets: [orphaned] });
+      expect(parseImport(raw).presets).toEqual([orphaned]);
     });
 
     it("names the problem a macro, the user-facing term, in its error", () => {
-      const bad: Preset = {
-        ...verse,
-        steps: [{ type: "transport", deviceId: "ghost", action: "play" }],
-      };
-      expect(importWithPreset(bad)).toThrow(/^Macro "/);
       expect(importWithPreset({ ...verse, id: "" })).toThrow(/^Macro has a missing or invalid id/);
     });
 
@@ -248,8 +271,13 @@ describe("importStore", () => {
     expect(counts).toEqual({ devices: 0, presets: 1 });
   });
 
-  it("rejects a replace whose macros need a device the replace would delete", () => {
-    expect(() => importStore(file, current, "replace")).toThrow(/unknown device "synth"/);
+  it("accepts a replace whose macros reference a device the replace drops, leaving it unavailable at fire time", () => {
+    // Favouring restorable backups: a step pointing at a now-absent device is tolerated on import
+    // (it reports as a missing device when fired) rather than blocking the whole restore.
+    const { store: replaced, counts } = importStore(file, current, "replace");
+    expect(replaced.devices).toEqual([]);
+    expect(replaced.presets).toEqual([usesSavedSynth]);
+    expect(counts).toEqual({ devices: 0, presets: 1 });
   });
 });
 

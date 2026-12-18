@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Destination } from "./destinations";
-import type { Device, Preset } from "./model";
-import { encodePreset, summarizeSend } from "./preset";
-import type { SendResult } from "./sending";
+import type { Destination } from "../src/core/destinations";
+import type { Device, Preset } from "../src/core/model";
+import { encodePreset, summarizeSend } from "../src/core/preset";
+import type { SendResult } from "../src/core/sending";
 
 // A device whose stored uniqueId matches an online destination of the same name. The port is
 // resolved by matchDevicePort, so only online destinations with this id/name are reachable.

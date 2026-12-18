@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSendResults } from "./sending";
+import { parseSendResults } from "../src/core/sending";
 
 const sent = { isSent: true };
 const failed = { isSent: false, error: "Destination 7 is not connected" };

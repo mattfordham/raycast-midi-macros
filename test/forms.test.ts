@@ -1,26 +1,34 @@
 import { describe, expect, it } from "vitest";
-import type { Step } from "./model";
-import { describeStep, parseDataByte, parseWholeNumber, replaceStep, resolveDeviceId, stepItem } from "./forms";
+import type { Step } from "../src/core/model";
+import { describeStep, parseDataByte, parseWholeNumber, replaceStep, resolveDeviceId, stepItem } from "../src/core/forms";
 
 const first = { id: "dev-1" };
 const second = { id: "dev-2" };
 
 describe("resolveDeviceId", () => {
   it("keeps the selected id when it is one of the devices", () => {
-    expect(resolveDeviceId("dev-2", [first, second])).toBe("dev-2");
+    expect(resolveDeviceId("dev-2", [first, second], true)).toBe("dev-2");
+    expect(resolveDeviceId("dev-2", [first, second], false)).toBe("dev-2");
   });
 
-  it("falls back to the first device when nothing is selected yet", () => {
-    expect(resolveDeviceId("", [first, second])).toBe("dev-1");
+  it("falls back to the first device when nothing is selected yet on a new step", () => {
+    expect(resolveDeviceId("", [first, second], true)).toBe("dev-1");
   });
 
-  it("falls back to the first device when the selected id is not in the list", () => {
-    expect(resolveDeviceId("deleted-device", [first, second])).toBe("dev-1");
+  it("falls back to the first device when a new step's selected id is not in the list", () => {
+    expect(resolveDeviceId("deleted-device", [first, second], true)).toBe("dev-1");
+  });
+
+  it("keeps an edited step's missing selection visible rather than silently retargeting it", () => {
+    // Editing a step whose device was deleted must not quietly point at the first device; the user
+    // has to choose again. The missing id is returned so the dropdown shows no valid device.
+    expect(resolveDeviceId("deleted-device", [first, second], false)).toBe("deleted-device");
   });
 
   it("returns an empty id when there are no devices", () => {
-    expect(resolveDeviceId("", [])).toBe("");
-    expect(resolveDeviceId("dev-1", [])).toBe("");
+    expect(resolveDeviceId("", [], true)).toBe("");
+    expect(resolveDeviceId("dev-1", [], true)).toBe("");
+    expect(resolveDeviceId("", [], false)).toBe("");
   });
 });
 

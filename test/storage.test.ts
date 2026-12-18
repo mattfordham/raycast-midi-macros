@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { migrateStore, parseStore } from "./storage";
-import type { Device, Preset } from "./model";
+import { migrateStore, parseStore } from "../src/core/storage";
+import type { Device, Preset } from "../src/core/model";
 
 const device: Device = {
   id: "pedal",

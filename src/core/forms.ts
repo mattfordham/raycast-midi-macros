@@ -2,12 +2,23 @@ import type { ChannelMessage, Device, Step, TransportAction } from "./model";
 
 /**
  * The device a step form should actually use. Devices load asynchronously, so a form can mount
- * before any exist and capture an empty selection; a stored step can also point at a device that has
- * since been deleted. Either way the selection falls back to the first available device, so the
- * dropdown never sits on a value it cannot show. Returns "" only when there are no devices at all.
+ * before any exist and capture an empty selection.
+ *
+ * For a NEW step the selection falls back to the first available device, so the dropdown never sits
+ * on a value it cannot show and a freshly added step always targets something real.
+ *
+ * For an EDITED step the fallback is deliberately withheld: if the step's device was deleted, the
+ * original (now-missing) id is returned so the dropdown shows no valid device and the user must make
+ * an explicit choice, rather than silently retargeting the step at whatever happens to be first.
+ *
+ * Returns "" only when there are no devices at all.
  */
-export function resolveDeviceId(selectedId: string, devices: Pick<Device, "id">[]): string {
+export function resolveDeviceId(selectedId: string, devices: Pick<Device, "id">[], isNew: boolean): string {
   if (devices.some((device) => device.id === selectedId)) {
+    return selectedId;
+  }
+  if (!isNew && selectedId !== "" && devices.length > 0) {
+    // Keep an edited step's deleted device visible as a missing selection; do not fall back.
     return selectedId;
   }
   return devices[0]?.id ?? "";

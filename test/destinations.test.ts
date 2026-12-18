@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDestinations } from "./destinations";
+import { parseDestinations } from "../src/core/destinations";
 
 const pedal = { uniqueId: -961784103, displayName: "Pedal", isOnline: true };
 

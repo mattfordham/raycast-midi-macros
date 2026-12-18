@@ -24,3 +24,6 @@ Package.resolved
 # Coverage data written by debug Swift binaries
 *.profraw
 .worktrees/
+
+# Xcode/swift-tools build output
+Build/

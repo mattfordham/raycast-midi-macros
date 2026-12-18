@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { matchDevicePort } from "./matching";
-import type { Destination } from "./destinations";
-import type { PortRef } from "./model";
+import { matchDevicePort } from "../src/core/matching";
+import type { Destination } from "../src/core/destinations";
+import type { PortRef } from "../src/core/model";
 
 const port: PortRef = { uniqueId: -961784103, displayName: "Pedal" };
 const online: Destination = { uniqueId: -961784103, displayName: "Pedal", isOnline: true };
