@@ -191,6 +191,64 @@ describe("parseImport", () => {
       expect(parseImport(raw).presets).toEqual([orphaned]);
     });
 
+    describe("a step whose device is missing still has its contents checked", () => {
+      function importOrphan(step: unknown) {
+        const raw = JSON.stringify({
+          format: "midi-macros",
+          schemaVersion: 1,
+          devices: [],
+          presets: [{ ...verse, steps: [step] }],
+        });
+        return () => parseImport(raw);
+      }
+
+      it("rejects a message step with no message", () => {
+        expect(importOrphan({ type: "message", deviceId: "ghost" })).toThrow(/step 1/);
+      });
+
+      it("rejects a message step with an out-of-range value", () => {
+        expect(
+          importOrphan({ type: "message", deviceId: "ghost", message: { type: "cc", controller: 999, value: 0 } }),
+        ).toThrow(/step 1/);
+      });
+
+      it("rejects a message step with an unknown message type", () => {
+        expect(importOrphan({ type: "message", deviceId: "ghost", message: { type: "sysex" } })).toThrow(/step 1/);
+      });
+
+      it("rejects a raw step whose hex is not a string", () => {
+        expect(importOrphan({ type: "raw", deviceId: "ghost", hex: 42 })).toThrow(/step 1/);
+      });
+
+      it("rejects a raw step with malformed hex", () => {
+        expect(importOrphan({ type: "raw", deviceId: "ghost", hex: "ZZ" })).toThrow(/step 1/);
+      });
+
+      it("rejects a transport step with an unknown action", () => {
+        expect(importOrphan({ type: "transport", deviceId: "ghost", action: "rewind" })).toThrow(/step 1/);
+      });
+
+      it("rejects a step whose deviceId is not a string", () => {
+        expect(importOrphan({ type: "transport", deviceId: 7, action: "play" })).toThrow(/step 1/);
+      });
+
+      it("accepts a program that is only valid on a base-1 device", () => {
+        // The device is gone, so its program numbering is unknown: accept anything valid on either base.
+        const step = { type: "message", deviceId: "ghost", message: { type: "program", program: 128 } };
+        expect(importOrphan(step)).not.toThrow();
+      });
+
+      it("accepts well-formed message, raw and note steps", () => {
+        for (const step of [
+          { type: "message", deviceId: "ghost", message: { type: "cc", controller: 7, value: 100 } },
+          { type: "message", deviceId: "ghost", message: { type: "note", note: 60, velocity: 90, durationMs: 200 } },
+          { type: "raw", deviceId: "ghost", hex: "F0 7F 7F 06 02 F7" },
+        ]) {
+          expect(importOrphan(step)).not.toThrow();
+        }
+      });
+    });
+
     it("names the problem a macro, the user-facing term, in its error", () => {
       expect(importWithPreset({ ...verse, id: "" })).toThrow(/^Macro has a missing or invalid id/);
     });

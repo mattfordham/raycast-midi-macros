@@ -24,6 +24,31 @@ export function resolveDeviceId(selectedId: string, devices: Pick<Device, "id">[
   return devices[0]?.id ?? "";
 }
 
+/**
+ * The step form's device validation error, or undefined when the selection is usable. An edited
+ * step whose device was deleted keeps that id (see resolveDeviceId), so it fails here until the user
+ * picks a device that exists.
+ */
+export function deviceChoiceError(
+  selectedId: string,
+  devices: Pick<Device, "id">[],
+  isNew: boolean,
+): string | undefined {
+  const resolved = resolveDeviceId(selectedId, devices, isNew);
+  if (resolved === "") {
+    return "Choose a device";
+  }
+  if (!devices.some((device) => device.id === resolved)) {
+    return "This step's device was deleted. Choose another";
+  }
+  return undefined;
+}
+
+/** A name field's validation error. Names are saved trimmed, so whitespace alone counts as empty. */
+export function nameError(value: string | undefined, noun: "macro" | "device"): string | undefined {
+  return (value ?? "").trim() === "" ? `Give the ${noun} a name` : undefined;
+}
+
 /** What one row of the macro editor's step list shows. `kind` picks the icon. */
 export interface StepItem {
   kind: Step["type"];

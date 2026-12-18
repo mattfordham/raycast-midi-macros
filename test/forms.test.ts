@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Step } from "../src/core/model";
-import { describeStep, parseDataByte, parseWholeNumber, replaceStep, resolveDeviceId, stepItem } from "../src/core/forms";
+import {
+  describeStep,
+  deviceChoiceError,
+  nameError,
+  parseDataByte,
+  parseWholeNumber,
+  replaceStep,
+  resolveDeviceId,
+  stepItem,
+} from "../src/core/forms";
 
 const first = { id: "dev-1" };
 const second = { id: "dev-2" };
@@ -29,6 +38,37 @@ describe("resolveDeviceId", () => {
     expect(resolveDeviceId("", [], true)).toBe("");
     expect(resolveDeviceId("dev-1", [], true)).toBe("");
     expect(resolveDeviceId("", [], false)).toBe("");
+  });
+});
+
+describe("deviceChoiceError", () => {
+  it("passes when the selection is one of the devices", () => {
+    expect(deviceChoiceError("dev-2", [first, second], false)).toBeUndefined();
+  });
+
+  it("passes for a new step with nothing selected yet, since it falls back to the first device", () => {
+    expect(deviceChoiceError("", [first, second], true)).toBeUndefined();
+  });
+
+  it("rejects an edited step whose device was deleted until another is chosen", () => {
+    expect(deviceChoiceError("deleted-device", [first, second], false)).toMatch(/deleted/);
+  });
+
+  it("rejects when there are no devices at all", () => {
+    expect(deviceChoiceError("", [], true)).toBe("Choose a device");
+    expect(deviceChoiceError("deleted-device", [], false)).toBe("Choose a device");
+  });
+});
+
+describe("nameError", () => {
+  it("passes a name with visible characters", () => {
+    expect(nameError(" Verse ", "macro")).toBeUndefined();
+  });
+
+  it("rejects an empty or whitespace-only name, since it is saved trimmed", () => {
+    expect(nameError("", "macro")).toBe("Give the macro a name");
+    expect(nameError("   ", "device")).toBe("Give the device a name");
+    expect(nameError(undefined, "device")).toBe("Give the device a name");
   });
 });
 

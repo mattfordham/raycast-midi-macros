@@ -1,6 +1,7 @@
 import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, useNavigation } from "@raycast/api";
 import { FormValidation, showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
 import type { Destination } from "../core/destinations";
+import { nameError } from "../core/forms";
 import type { ChannelMessage, Device, Preset, TransportAction, TransportProfile } from "../core/model";
 import { deleteDevice, upsertDevice } from "../storage";
 import { listDestinations } from "../midi-bridge";
@@ -89,7 +90,7 @@ export function DeviceForm({ device, onSaved }: { device?: Device; onSaved?: () 
       mmcDeviceId: device?.transport.type === "mmc" ? String(device.transport.deviceId) : "127",
     },
     validation: {
-      name: FormValidation.Required,
+      name: (value) => nameError(value, "device"),
       port: FormValidation.Required,
       // Only an MMC transport uses this field; for any other transport it must not block submit.
       mmcDeviceId: (value) => {

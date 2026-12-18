@@ -1,0 +1,11 @@
+{
+  "name": "midi-macros-tests",
+  "private": true,
+  "description": "Unit tests for the extension's core logic. Kept out of the Store submission by .gitignore.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

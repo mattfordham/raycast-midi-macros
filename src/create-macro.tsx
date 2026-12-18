@@ -12,11 +12,11 @@ import {
   Toast,
   useNavigation,
 } from "@raycast/api";
-import { FormValidation, showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
+import { showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
 import { useState } from "react";
 import { StepForm } from "./components/StepForm";
-import { replaceStep, stepItem } from "./core/forms";
-import type { Device, Preset, Step } from "./core/model";
+import { nameError, replaceStep, stepItem } from "./core/forms";
+import type { Preset, Step } from "./core/model";
 import { encodePreset } from "./core/preset";
 import { loadStore, upsertPreset } from "./storage";
 
@@ -42,44 +42,37 @@ const MISSING_DEVICE = "Missing device";
  * the root command, where `pop()` would do nothing, so it confirms with a HUD and closes instead.
  */
 export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?: (preset: Preset) => void }) {
-  const { data, isLoading } = useCachedPromise(loadStore);
-  const devices = data?.devices ?? [];
-  // Every tag used by any macro, so a brand-new macro can pick from the full set, not just its own.
-  const allTags = [...new Set((data?.presets ?? []).flatMap((p) => p.tags))].sort();
-
   // Editing an existing macro opens the step editor directly.
   if (preset) {
-    return (
-      <MacroEditor
-        initial={preset}
-        isNew={false}
-        devices={devices}
-        allTags={allTags}
-        isLoading={isLoading}
-        onSaved={onSaved}
-      />
-    );
+    return <MacroEditor initial={preset} isNew={false} onSaved={onSaved} />;
   }
 
   // A new macro starts with name and tags, then pushes the step editor so Back returns here.
-  return <NewMacroDetails devices={devices} allTags={allTags} isLoading={isLoading} onSaved={onSaved} />;
+  return <NewMacroDetails onSaved={onSaved} />;
+}
+
+/**
+ * The saved devices and every tag used by any macro, read from the shared `loadStore` cache.
+ *
+ * Each view that needs them calls this itself rather than taking them as props: a pushed view keeps
+ * the props it was pushed with, so a list handed down while the caller was still loading would stay
+ * empty (and its spinner would never stop). `loaded` is false until the first read lands.
+ */
+function useStoreData() {
+  const { data, isLoading } = useCachedPromise(loadStore);
+  return {
+    devices: data?.devices ?? [],
+    allTags: [...new Set((data?.presets ?? []).flatMap((p) => p.tags))].sort(),
+    isLoading,
+    loaded: data !== undefined,
+  };
 }
 
 /**
  * The first screen of a new macro: the name-and-tags form, which pushes the step editor on submit.
  * The push (rather than a state swap) is what lets Back/Esc from the editor return here.
  */
-function NewMacroDetails({
-  devices,
-  allTags,
-  isLoading,
-  onSaved,
-}: {
-  devices: Device[];
-  allTags: string[];
-  isLoading: boolean;
-  onSaved?: (preset: Preset) => void;
-}) {
+function NewMacroDetails({ onSaved }: { onSaved?: (preset: Preset) => void }) {
   const { push, pop } = useNavigation();
 
   // When this form was itself pushed (a caller passed `onSaved`), saving in the editor must return
@@ -95,16 +88,11 @@ function NewMacroDetails({
   return (
     <MacroDetailsForm
       submitTitle="Continue to Steps"
-      allTags={allTags}
-      isLoading={isLoading}
       onSubmit={(name, tags) =>
         push(
           <MacroEditor
             initial={{ id: crypto.randomUUID(), name, tags, pinned: false, steps: [] }}
             isNew
-            devices={devices}
-            allTags={allTags}
-            isLoading={isLoading}
             onSaved={handleSaved || undefined}
           />,
         )
@@ -121,19 +109,14 @@ function NewMacroDetails({
 function MacroEditor({
   initial,
   isNew,
-  devices,
-  allTags,
-  isLoading,
   onSaved,
 }: {
   initial: Preset;
   isNew: boolean;
-  devices: Device[];
-  allTags: string[];
-  isLoading: boolean;
   onSaved?: (preset: Preset) => void;
 }) {
   const { pop } = useNavigation();
+  const { devices, isLoading, loaded } = useStoreData();
 
   const [name, setName] = useState(initial.name);
   const [tags, setTags] = useState(initial.tags);
@@ -141,6 +124,12 @@ function MacroEditor({
 
   async function save() {
     const next: Preset = { ...initial, name, tags, steps };
+    if (!loaded) {
+      // Until the devices are read every step looks like it has a missing device, and encodePreset
+      // skips those without checking them, so saving now would bypass validation.
+      await showToast({ style: Toast.Style.Failure, title: "Still loading devices, try again in a moment" });
+      return;
+    }
     try {
       // Validate the whole macro before saving so a step that could never fire (bad value or
       // timing, unsupported transport action, oversized program) can't be stored. Empty
@@ -186,8 +175,6 @@ function MacroEditor({
         <MacroDetailsForm
           name={name}
           tags={tags}
-          allTags={allTags}
-          isLoading={isLoading}
           submitTitle="Done"
           onSubmit={(nextName, nextTags) => {
             setName(nextName);
@@ -286,19 +273,16 @@ function MacroEditor({
 function MacroDetailsForm({
   name: initialName = "",
   tags: initialTags = [],
-  allTags = [],
-  isLoading = false,
   submitTitle,
   onSubmit,
 }: {
   name?: string;
   tags?: string[];
-  /** Every tag used by any macro, so the picker can offer them even on a brand-new macro. */
-  allTags?: string[];
-  isLoading?: boolean;
   submitTitle: string;
   onSubmit: (name: string, tags: string[]) => void;
 }) {
+  // Every tag used by any macro, so the picker can offer them even on a brand-new macro.
+  const { allTags, isLoading } = useStoreData();
   const { handleSubmit, itemProps, values } = useForm<{ name: string; tags: string[]; newTags: string }>({
     onSubmit(form) {
       // Free-text, comma-separated tags the user typed are merged into the selection, because
@@ -311,7 +295,7 @@ function MacroDetailsForm({
       onSubmit(form.name.trim(), merged);
     },
     initialValues: { name: initialName, tags: initialTags, newTags: "" },
-    validation: { name: FormValidation.Required },
+    validation: { name: (value) => nameError(value, "macro") },
   });
 
   // Choices are every known tag — the union across all macros plus anything already selected (an

@@ -2,7 +2,13 @@ import { Action, ActionPanel, Form, Icon, useNavigation } from "@raycast/api";
 import { useCachedPromise, useForm } from "@raycast/utils";
 import { parseHex } from "../core/encoding";
 import { describe } from "../core/errors";
-import { describeTransportAction, parseDataByte, parseWholeNumber, resolveDeviceId } from "../core/forms";
+import {
+  describeTransportAction,
+  deviceChoiceError,
+  parseDataByte,
+  parseWholeNumber,
+  resolveDeviceId,
+} from "../core/forms";
 import type { ChannelMessage, Step, TransportAction } from "../core/model";
 import { loadDevices } from "../storage";
 
@@ -109,9 +115,7 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
     // exact core parser the step is built from, so the UI and the send path agree on what is valid.
     validation: {
       device: (value): string | undefined =>
-        values.type !== "wait" && resolveDeviceId(value ?? "", devices, step === undefined).trim() === ""
-          ? "Choose a device"
-          : undefined,
+        values.type === "wait" ? undefined : deviceChoiceError(value ?? "", devices, step === undefined),
       controller: (value): string | undefined =>
         validateWith(values.type === "message" && values.messageType === "cc", () =>
           parseDataByte(value ?? "", "Controller"),
@@ -146,6 +150,10 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
     },
   });
 
+  const selectedDeviceId = resolveDeviceId(values.device, devices, step === undefined);
+  const missingDeviceId =
+    selectedDeviceId !== "" && !devices.some((device) => device.id === selectedDeviceId) ? selectedDeviceId : undefined;
+
   return (
     <Form
       isLoading={isLoading}
@@ -167,9 +175,13 @@ export function StepForm({ onSubmit, step }: { onSubmit: (step: Step) => void; s
           title="Device"
           // Resolve on every render so the dropdown never sits on a value it cannot show while
           // devices are still loading, keeping the old fallback-to-first-device behaviour.
-          value={resolveDeviceId(values.device, devices, step === undefined)}
+          value={selectedDeviceId}
         >
           {devices.length === 0 && <Form.Dropdown.Item value="" title="No devices — add one first" />}
+          {/* An edited step whose device was deleted keeps its id, shown as missing until replaced. */}
+          {missingDeviceId !== undefined && (
+            <Form.Dropdown.Item value={missingDeviceId} title="Missing device — choose another" />
+          )}
           {devices.map((device) => (
             <Form.Dropdown.Item key={device.id} value={device.id} title={device.name} />
           ))}
