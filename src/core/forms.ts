@@ -71,9 +71,27 @@ export function mergeTags(selected: string[] | undefined, typed: string): string
   return [...new Set([...(selected ?? []), ...typedTags])];
 }
 
-/** The macro editor's title for a macro. A new macro opens unnamed, so a blank name gets a stand-in. */
-export function macroTitle(name: string): string {
-  return name.trim() === "" ? "Untitled Macro" : name;
+/** The name a new macro is stored under until it is given one. */
+export const UNTITLED_MACRO = "Untitled Macro";
+
+/**
+ * The name field's starting value: the macro's name, or empty while it is still untitled, so naming
+ * a new macro doesn't start with deleting a stand-in (a focused Raycast text field does not select
+ * its contents).
+ */
+export function nameFieldValue(name: string): string {
+  return name === UNTITLED_MACRO ? "" : name;
+}
+
+/**
+ * The macro editor's navigation title. The editor saves every change as it is made, so this is
+ * where the user sees that nothing is waiting to be saved. `saved` is false only for a new macro
+ * nobody has changed yet, which isn't written until its first change.
+ */
+export function saveStatus(saved: boolean, stepCount: number): string {
+  if (!saved) return "Saves as you edit";
+  if (stepCount === 0) return "Saved · no steps";
+  return `Saved · ${stepCount} ${stepCount === 1 ? "step" : "steps"}`;
 }
 
 /** What one row of the macro editor's step list shows. `kind` picks the icon. */
@@ -133,6 +151,9 @@ export function describeTransportAction(action: TransportAction): string {
  */
 export function parseWholeNumber(raw: string, label: string, min: number): number {
   const trimmed = raw.trim();
+  if (trimmed === "") {
+    throw new Error("Enter a number");
+  }
   const value = Number(trimmed);
   if (!/^\d+$/.test(trimmed) || value < min) {
     throw new Error(`${label} must be a whole number ${min} or more, got "${raw}"`);
@@ -143,6 +164,9 @@ export function parseWholeNumber(raw: string, label: string, min: number): numbe
 /** Reads a form field that must be one 7-bit MIDI data byte (0-127). */
 export function parseDataByte(raw: string, label: string): number {
   const trimmed = raw.trim();
+  if (trimmed === "") {
+    throw new Error("Enter a number from 0 to 127");
+  }
   if (!/^\d+$/.test(trimmed) || Number(trimmed) > 127) {
     throw new Error(`${label} must be 0-127, got "${raw}"`);
   }

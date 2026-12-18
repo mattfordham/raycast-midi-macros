@@ -1,21 +1,30 @@
 import {
   Action,
   ActionPanel,
+  Alert,
   Color,
+  confirmAlert,
   Form,
   Icon,
   Keyboard,
   List,
-  PopToRootType,
-  showHUD,
   showToast,
   Toast,
   useNavigation,
 } from "@raycast/api";
 import { showFailureToast, useCachedPromise, useForm } from "@raycast/utils";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StepForm } from "./components/StepForm";
-import { macroTitle, mergeTags, nameError, replaceStep, stepItem, tagChoices } from "./core/forms";
+import {
+  mergeTags,
+  nameError,
+  nameFieldValue,
+  replaceStep,
+  saveStatus,
+  stepItem,
+  tagChoices,
+  UNTITLED_MACRO,
+} from "./core/forms";
 import type { Preset, Step } from "./core/model";
 import { encodePreset } from "./core/preset";
 import { loadStore, upsertPreset } from "./storage";
@@ -33,17 +42,16 @@ const MISSING_DEVICE = "Missing device";
  * Create Macro, also reused to edit: `preset` is undefined when creating and the
  * existing macro when editing, so Search Macros' edit action can push this same view.
  *
- * Both open the step editor directly, so Back/Esc leaves the macro in one step. A new macro starts
- * unnamed; its name is asked for when it is first saved, if it hasn't been given one by then.
+ * Both open the step editor directly, and the editor saves every change as it is made, so Back/Esc
+ * leaves the macro in one step without losing anything. A new macro starts as "Untitled Macro" and
+ * is first written on its first change, so opening Create Macro and leaving at once saves nothing.
  *
- * `onSaved` is how a caller that pushed this view refreshes its list after the write. Its presence
- * also marks the view as pushed: with it the editor pops back after saving; without it the view is
- * the root command, where `pop()` would do nothing, so it confirms with a HUD and closes instead.
+ * `onSaved` is how a caller that pushed this view refreshes its list after each write.
  */
 export default function Command({ preset, onSaved }: { preset?: Preset; onSaved?: (preset: Preset) => void }) {
   // Held in state so the new macro's id is made once, not on every render.
   const [initial] = useState<Preset>(
-    () => preset ?? { id: crypto.randomUUID(), name: "", tags: [], pinned: false, steps: [] },
+    () => preset ?? { id: crypto.randomUUID(), name: UNTITLED_MACRO, tags: [], pinned: false, steps: [] },
   );
   return <MacroEditor initial={initial} isNew={!preset} onSaved={onSaved} />;
 }
@@ -68,7 +76,7 @@ function useStoreData() {
 /**
  * The step editor: one selectable row per step, each with its device as a pill, plus a row for the
  * macro's name and tags. New steps go at the end and there is no reordering; any step can
- * be edited in place or deleted. Nothing is written until Save, so going back discards the changes.
+ * be edited in place or deleted. Every change is validated and saved at once; there is no Save.
  */
 function MacroEditor({
   initial,
@@ -79,75 +87,68 @@ function MacroEditor({
   isNew: boolean;
   onSaved?: (preset: Preset) => void;
 }) {
-  const { push, pop } = useNavigation();
+  const { pop } = useNavigation();
   const { devices, isLoading, loaded } = useStoreData();
 
-  const [name, setName] = useState(initial.name);
-  const [tags, setTags] = useState(initial.tags);
-  const [steps, setSteps] = useState<Step[]>(initial.steps);
+  const [macro, setMacro] = useState<Preset>(initial);
+  // An existing macro is already stored; a new one is written on its first change.
+  const [saved, setSaved] = useState(!isNew);
+  // The latest macro, for changes made from views pushed before the last render, and the chain of
+  // writes: each read-modify-writes the whole store, so they run one at a time, in order.
+  const latest = useRef(initial);
+  const writes = useRef<Promise<void>>(Promise.resolve());
 
-  /** Saves the macro, first asking for a name if it still has none. */
-  async function save() {
-    if (name.trim() === "") {
-      push(
-        <MacroDetailsForm
-          name={name}
-          tags={tags}
-          submitTitle={isNew ? "Create Macro" : "Save Macro"}
-          onSubmit={(nextName, nextTags) => {
-            setName(nextName);
-            setTags(nextTags);
-            pop();
-            void write({ ...initial, name: nextName, tags: nextTags, steps });
-          }}
-        />,
-      );
-      return;
-    }
-    await write({ ...initial, name, tags, steps });
-  }
-
-  async function write(next: Preset) {
+  /** Applies a change to the macro and saves it, or leaves the macro as it was if it's invalid. */
+  async function change(update: (current: Preset) => Preset) {
     if (!loaded) {
       // Until the devices are read every step looks like it has a missing device, and encodePreset
       // skips those without checking them, so saving now would bypass validation.
       await showToast({ style: Toast.Style.Failure, title: "Still loading devices, try again in a moment" });
       return;
     }
+    const next = update(latest.current);
     try {
       // Validate the whole macro before saving so a step that could never fire (bad value or
       // timing, unsupported transport action, oversized program) can't be stored. Empty
       // destinations validates values/timing/transport-support only, ignoring connectivity.
       encodePreset(next, devices, []);
-      await upsertPreset(next);
     } catch (error) {
       await showFailureToast(error, { title: "Could not save macro" });
       return;
     }
+    latest.current = next;
+    setMacro(next);
+    writes.current = writes.current.then(async () => {
+      try {
+        await upsertPreset(next);
+        setSaved(true);
+        onSaved?.(next);
+      } catch (error) {
+        await showFailureToast(error, { title: "Could not save macro" });
+      }
+    });
+    await writes.current;
+  }
 
-    if (onSaved) {
-      await showToast({ style: Toast.Style.Success, title: `Saved ${next.name}` });
-      onSaved(next);
-      pop();
-    } else {
-      await showHUD(`Saved ${next.name}`, { popToRootType: PopToRootType.Immediate });
+  async function deleteStep(index: number) {
+    const confirmed = await confirmAlert({
+      title: "Delete Step?",
+      message: "Changes save as you make them, so this cannot be undone.",
+      primaryAction: { title: "Delete", style: Alert.ActionStyle.Destructive },
+    });
+    if (confirmed) {
+      await change((current) => ({ ...current, steps: current.steps.filter((_, i) => i !== index) }));
     }
   }
 
-  const saveAction = (
-    <Action
-      title={isNew ? "Create Macro" : "Save Macro"}
-      icon={Icon.Check}
-      shortcut={Keyboard.Shortcut.Common.Save}
-      onAction={save}
-    />
-  );
   const addStepAction = (
     <Action.Push
       title="Add Step"
       icon={Icon.Plus}
       shortcut={Keyboard.Shortcut.Common.New}
-      target={<StepForm onSubmit={(step) => setSteps((current) => [...current, step])} />}
+      target={
+        <StepForm onSubmit={(step) => void change((current) => ({ ...current, steps: [...current.steps, step] }))} />
+      }
     />
   );
   const editDetailsAction = (
@@ -157,13 +158,12 @@ function MacroEditor({
       shortcut={{ modifiers: ["cmd", "shift"], key: "e" }}
       target={
         <MacroDetailsForm
-          name={name}
-          tags={tags}
-          submitTitle="Done"
-          onSubmit={(nextName, nextTags) => {
-            setName(nextName);
-            setTags(nextTags);
+          name={nameFieldValue(macro.name)}
+          tags={macro.tags}
+          submitTitle="Save"
+          onSubmit={(name, tags) => {
             pop();
+            void change((current) => ({ ...current, name, tags }));
           }}
         />
       }
@@ -171,23 +171,26 @@ function MacroEditor({
   );
 
   return (
-    <List isLoading={isLoading} searchBarPlaceholder="Filter steps">
+    <List
+      isLoading={isLoading}
+      navigationTitle={saveStatus(saved, macro.steps.length)}
+      searchBarPlaceholder="Filter steps"
+    >
       <List.Section title="Macro">
         <List.Item
           icon={Icon.Music}
-          title={macroTitle(name)}
-          accessories={tags.map((tag) => ({ tag: { value: tag, color: Color.SecondaryText } }))}
+          title={macro.name}
+          accessories={macro.tags.map((tag) => ({ tag: { value: tag, color: Color.SecondaryText } }))}
           actions={
             <ActionPanel>
               {editDetailsAction}
-              {saveAction}
               {addStepAction}
             </ActionPanel>
           }
         />
       </List.Section>
-      <List.Section title="Steps" subtitle={String(steps.length)}>
-        {steps.length === 0 ? (
+      <List.Section title="Steps" subtitle={String(macro.steps.length)}>
+        {macro.steps.length === 0 ? (
           <List.Item
             icon={Icon.Plus}
             title="Add Step"
@@ -195,13 +198,12 @@ function MacroEditor({
             actions={
               <ActionPanel>
                 {addStepAction}
-                {saveAction}
                 {editDetailsAction}
               </ActionPanel>
             }
           />
         ) : (
-          steps.map((step, index) => {
+          macro.steps.map((step, index) => {
             const item = stepItem(step, devices);
             return (
               <List.Item
@@ -228,11 +230,12 @@ function MacroEditor({
                       target={
                         <StepForm
                           step={step}
-                          onSubmit={(edited) => setSteps((current) => replaceStep(current, index, edited))}
+                          onSubmit={(edited) =>
+                            void change((current) => ({ ...current, steps: replaceStep(current.steps, index, edited) }))
+                          }
                         />
                       }
                     />
-                    {saveAction}
                     {addStepAction}
                     {editDetailsAction}
                     <Action
@@ -240,7 +243,7 @@ function MacroEditor({
                       icon={Icon.Trash}
                       style={Action.Style.Destructive}
                       shortcut={{ modifiers: ["ctrl"], key: "x" }}
-                      onAction={() => setSteps((current) => current.filter((_, i) => i !== index))}
+                      onAction={() => deleteStep(index)}
                     />
                   </ActionPanel>
                 }

@@ -2,16 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { Step } from "../src/core/model";
 import {
   describeStep,
-  macroTitle,
   deviceChoiceError,
   nameError,
+  nameFieldValue,
   parseDataByte,
   parseWholeNumber,
   replaceStep,
+  saveStatus,
   resolveDeviceId,
   mergeTags,
   stepItem,
   tagChoices,
+  UNTITLED_MACRO,
 } from "../src/core/forms";
 
 const first = { id: "dev-1" };
@@ -139,7 +141,11 @@ describe("parseWholeNumber", () => {
     expect(parseWholeNumber(" 250 ", "Wait", 0)).toBe(250);
   });
 
-  it.each(["", "  ", "1.5", "-1", "0x10", "1e2", "12ms"])("rejects %j", (raw) => {
+  it.each(["", "  "])("asks for a value when the field is blank (%j), since new steps start empty", (raw) => {
+    expect(() => parseWholeNumber(raw, "Wait", 0)).toThrow("Enter a number");
+  });
+
+  it.each(["1.5", "-1", "0x10", "1e2", "12ms"])("rejects %j", (raw) => {
     expect(() => parseWholeNumber(raw, "Wait", 0)).toThrow(`Wait must be a whole number 0 or more, got "${raw}"`);
   });
 
@@ -154,7 +160,11 @@ describe("parseDataByte", () => {
     expect(parseDataByte("127", "Note")).toBe(127);
   });
 
-  it.each(["", "128", "0x10", "1e2", "-1"])("rejects %j", (raw) => {
+  it.each(["", "  "])("asks for a value when the field is blank (%j), since new steps start empty", (raw) => {
+    expect(() => parseDataByte(raw, "Note")).toThrow("Enter a number from 0 to 127");
+  });
+
+  it.each(["128", "0x10", "1e2", "-1"])("rejects %j", (raw) => {
     expect(() => parseDataByte(raw, "Note")).toThrow(`Note must be 0-127, got "${raw}"`);
   });
 });
@@ -180,13 +190,24 @@ describe("mergeTags", () => {
   });
 });
 
-describe("macroTitle", () => {
-  it("shows the macro's name", () => {
-    expect(macroTitle("Verse")).toBe("Verse");
+describe("saveStatus", () => {
+  it("says a macro nobody has changed yet will save as it is edited", () => {
+    expect(saveStatus(false, 0)).toBe("Saves as you edit");
   });
 
-  it("stands in for a blank name, since a new macro opens unnamed in the step editor", () => {
-    expect(macroTitle("")).toBe("Untitled Macro");
-    expect(macroTitle("   ")).toBe("Untitled Macro");
+  it("confirms a saved macro and counts its steps", () => {
+    expect(saveStatus(true, 0)).toBe("Saved · no steps");
+    expect(saveStatus(true, 1)).toBe("Saved · 1 step");
+    expect(saveStatus(true, 3)).toBe("Saved · 3 steps");
+  });
+});
+
+describe("nameFieldValue", () => {
+  it("prefills the name field with the macro's name", () => {
+    expect(nameFieldValue("Verse")).toBe("Verse");
+  });
+
+  it("leaves the field empty for a macro that hasn't been named yet, so there is nothing to delete", () => {
+    expect(nameFieldValue(UNTITLED_MACRO)).toBe("");
   });
 });
