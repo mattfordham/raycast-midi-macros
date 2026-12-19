@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Device, Preset } from "../src/core/model";
 import type { Store } from "../src/core/storage";
-import { importStore, mergeStores, parseImport, serializeExport, upsertById } from "../src/core/transfer";
+import {
+  exportFileName,
+  importStore,
+  mergeStores,
+  parseImport,
+  serializeExport,
+  upsertById,
+} from "../src/core/transfer";
 
 const synth: Device = {
   id: "synth",
@@ -53,6 +60,20 @@ describe("serializeExport", () => {
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.devices).toHaveLength(2);
     expect(parsed.presets).toHaveLength(1);
+  });
+});
+
+describe("exportFileName", () => {
+  // Built from local parts, so the name matches the clock the user sees.
+  const date = new Date(2026, 0, 5, 9, 7, 3);
+
+  it("names the first attempt with the local date and time", () => {
+    expect(exportFileName(date, 1)).toBe("midi-macros-2026-01-05-090703.json");
+  });
+
+  it("adds a numbered suffix to later attempts so a clash never overwrites a backup", () => {
+    expect(exportFileName(date, 2)).toBe("midi-macros-2026-01-05-090703-2.json");
+    expect(exportFileName(date, 3)).toBe("midi-macros-2026-01-05-090703-3.json");
   });
 });
 

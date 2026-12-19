@@ -29,6 +29,18 @@ export function serializeExport(store: Store): string {
 }
 
 /**
+ * The export file name for a given moment, in local time so it matches the clock the user sees.
+ * Seconds make a clash unlikely; `attempt` 2, 3, ... adds a suffix for when one still happens, so
+ * the caller can retry with an exclusive write and never overwrite an earlier backup.
+ */
+export function exportFileName(date: Date, attempt: number): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  return `${FORMAT}-${day}-${time}${attempt > 1 ? `-${attempt}` : ""}.json`;
+}
+
+/**
  * Parses untrusted export JSON into a Store, validating in depth. Unlike `parseStore`,
  * which only checks the envelope because the encoder re-validates at send time, an import is the one
  * place every device and step is checked up front: a bad import must be rejected whole rather than

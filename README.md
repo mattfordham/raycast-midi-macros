@@ -42,11 +42,11 @@ To fire a macro without opening Raycast:
 
 **Search Macros** and **Manage Devices** both have these actions:
 
-- **Export to File**: saves your devices and macros to `~/Downloads/midi-macros-YYYY-MM-DD.json` and shows the file in Finder.
+- **Export to File**: saves your devices and macros to `~/Downloads/midi-macros-YYYY-MM-DD-HHmmss.json` and shows the file in Finder. An existing file is never overwritten: if the name is taken, a number is added (`-2`, `-3`, ...).
 - **Copy JSON**: copies the same export to the clipboard.
 - **Import from File**: adds the devices and macros from an export. Items with the same ID are replaced, so importing the same file twice changes nothing.
 - **Replace All from File**: deletes your current devices and macros and replaces them with the file's contents. You are asked to confirm first.
 
-The whole file is checked before anything is saved. If any device or step is invalid, nothing is imported.
+The whole file is checked before anything is saved. If any device or step is invalid, nothing is imported. An import that merges is also checked together with what you already have, so a device in the file cannot break a macro you saved earlier.
 
 Use export to back up your data, or to move it to another Mac.
