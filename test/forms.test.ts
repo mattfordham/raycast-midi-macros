@@ -192,13 +192,11 @@ describe("mergeTags", () => {
 
 describe("saveStatus", () => {
   it("says a macro nobody has changed yet will save as it is edited", () => {
-    expect(saveStatus(false, 0)).toBe("Saves as you edit");
+    expect(saveStatus(false)).toBe("Saves as you edit");
   });
 
-  it("confirms a saved macro and counts its steps", () => {
-    expect(saveStatus(true, 0)).toBe("Saved · no steps");
-    expect(saveStatus(true, 1)).toBe("Saved · 1 step");
-    expect(saveStatus(true, 3)).toBe("Saved · 3 steps");
+  it("confirms a saved macro without repeating the step count the Steps section shows", () => {
+    expect(saveStatus(true)).toBe("Saved");
   });
 });
 

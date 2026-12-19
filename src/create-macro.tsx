@@ -171,12 +171,10 @@ function MacroEditor({
   );
 
   return (
-    <List
-      isLoading={isLoading}
-      navigationTitle={saveStatus(saved, macro.steps.length)}
-      searchBarPlaceholder="Filter steps"
-    >
-      <List.Section title="Macro">
+    // No navigationTitle: as a root command Raycast already shows the command's title, and the
+    // save status lives in the Macro section's subtitle instead.
+    <List isLoading={isLoading} searchBarPlaceholder="Filter steps">
+      <List.Section title="Macro" subtitle={saveStatus(saved)}>
         <List.Item
           icon={Icon.Music}
           title={macro.name}

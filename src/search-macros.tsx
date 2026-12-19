@@ -100,6 +100,7 @@ export default function Command() {
             />
             <Action.CreateQuicklink
               title="Create Quicklink"
+              icon={Icon.Link}
               quicklink={{
                 name: `Fire ${preset.name}`,
                 link: createDeeplink({
