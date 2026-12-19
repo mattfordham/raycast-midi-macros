@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Destination } from "../src/core/destinations";
 import type { Device, Preset } from "../src/core/model";
-import { encodePreset, summarizeSend } from "../src/core/preset";
+import { encodePreset, macroLengthError, stepError, summarizeSend } from "../src/core/preset";
 import type { SendResult } from "../src/core/sending";
 
 // A device whose stored uniqueId matches an online destination of the same name. The port is
@@ -434,5 +434,71 @@ describe("summarizeSend", () => {
     expect(summarizeSend("Verse", { recipients: [], unavailable: ["Microcosm"] }, [])).toBe(
       "Verse: nothing sent. No devices connected",
     );
+  });
+});
+
+describe("stepError", () => {
+  it("is undefined for a valid step", () => {
+    const step = { type: "message", deviceId: "synth", message: { type: "cc", controller: 1, value: 64 } } as const;
+    expect(stepError(step, [synth])).toBeUndefined();
+  });
+
+  it("is undefined for a valid wait", () => {
+    expect(stepError({ type: "wait", ms: 500 }, [])).toBeUndefined();
+  });
+
+  it("describes a wait that could never run", () => {
+    expect(stepError({ type: "wait", ms: -1 }, [])).toBe("Wait must be 0 ms or more, got -1");
+  });
+
+  it("is undefined for a step whose device is missing, which is skipped rather than invalid", () => {
+    const step = { type: "message", deviceId: "gone", message: { type: "cc", controller: 999, value: 1 } } as const;
+    expect(stepError(step, [synth])).toBeUndefined();
+  });
+
+  it("gives the encoder's message for an out-of-range value", () => {
+    const step = { type: "message", deviceId: "synth", message: { type: "cc", controller: 999, value: 1 } } as const;
+    expect(stepError(step, [synth])).toBe("Controller must be 0-127, got 999");
+  });
+
+  it("gives the encoder's message for a transport action the device does not support", () => {
+    expect(stepError({ type: "transport", deviceId: "pedal", action: "play" }, [pedal])).toBe(
+      "Device has no transport",
+    );
+  });
+
+  it("gives the encoder's message for malformed hex", () => {
+    expect(stepError({ type: "raw", deviceId: "synth", hex: "ZZ" }, [synth])).toContain("non-hex character");
+  });
+});
+
+describe("macroLengthError", () => {
+  it("is undefined for a macro within ten minutes", () => {
+    expect(macroLengthError(preset([{ type: "wait", ms: 600_000 }]), [])).toBeUndefined();
+  });
+
+  it("flags waits that add up past ten minutes", () => {
+    const steps: Preset["steps"] = [
+      { type: "wait", ms: 400_000 },
+      { type: "wait", ms: 200_001 },
+    ];
+    expect(macroLengthError(preset(steps), [])).toBe("Macro is longer than 10 minutes");
+  });
+
+  it("counts a note's Note Off, so a held note that ends past the limit is flagged", () => {
+    const steps: Preset["steps"] = [
+      { type: "wait", ms: 599_999 },
+      { type: "message", deviceId: "synth", message: { type: "note", note: 60, velocity: 100, durationMs: 2 } },
+    ];
+    expect(macroLengthError(preset(steps), [synth])).toBe("Macro is longer than 10 minutes");
+  });
+
+  it("ignores invalid steps, which stepError reports on their own", () => {
+    const steps: Preset["steps"] = [
+      { type: "wait", ms: -1 },
+      { type: "message", deviceId: "synth", message: { type: "cc", controller: 999, value: 1 } },
+      { type: "wait", ms: 1_000 },
+    ];
+    expect(macroLengthError(preset(steps), [synth])).toBeUndefined();
   });
 });

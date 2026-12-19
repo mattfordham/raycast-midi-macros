@@ -7,6 +7,7 @@ import {
   requireMilliseconds,
   type TimedBytes,
 } from "./encoding";
+import { describe } from "./errors";
 import { matchDevicePort } from "./matching";
 import type { Device, Preset, Step } from "./model";
 import type { ScheduledMessage, SendResult } from "./sending";
@@ -83,11 +84,65 @@ export function encodePreset(preset: Preset, devices: Device[], destinations: De
   return { messages, recipients, unavailable: [...unavailable.values()] };
 }
 
+const TOO_LONG = "Macro is longer than 10 minutes";
+
 function requireOffset(offsetMs: number): number {
   if (offsetMs > MAX_OFFSET_MS) {
-    throw new Error("Macro is longer than 10 minutes");
+    throw new Error(TOO_LONG);
   }
   return offsetMs;
+}
+
+/**
+ * Why one step could never be sent, or undefined when it can. Uses the same encoders as
+ * `encodePreset`, so the editor flags exactly the steps a send would reject.
+ *
+ * A step whose device is missing is not an error here: a send skips it as unavailable, and the
+ * editor already shows the device as missing. Checking one step at a time lets the editor accept a
+ * fix or a new step without being blocked by some other, already-broken step.
+ */
+export function stepError(step: Step, devices: Device[]): string | undefined {
+  try {
+    if (step.type === "wait") {
+      requireMilliseconds(step.ms, "Wait");
+      return undefined;
+    }
+    const device = devices.find((candidate) => candidate.id === step.deviceId);
+    if (device !== undefined) {
+      encodeStep(step, device);
+    }
+    return undefined;
+  } catch (error) {
+    return describe(error);
+  }
+}
+
+/**
+ * The macro-wide check `stepError` cannot make: whether the macro runs past Swift's ten-minute
+ * limit, counting waits and each note's Note Off. Invalid steps add nothing, since `stepError`
+ * reports them on their own.
+ */
+export function macroLengthError(preset: Preset, devices: Device[]): string | undefined {
+  const byId = new Map(devices.map((device) => [device.id, device]));
+  let offsetMs = 0;
+  let endMs = 0;
+  for (const step of preset.steps) {
+    if (stepError(step, devices) !== undefined) {
+      continue;
+    }
+    if (step.type === "wait") {
+      offsetMs += step.ms;
+      endMs = Math.max(endMs, offsetMs);
+      continue;
+    }
+    const device = byId.get(step.deviceId);
+    if (device !== undefined) {
+      for (const { delayMs } of encodeStep(step, device)) {
+        endMs = Math.max(endMs, offsetMs + delayMs);
+      }
+    }
+  }
+  return endMs > MAX_OFFSET_MS ? TOO_LONG : undefined;
 }
 
 /** Encodes a single non-wait step to its MIDI messages. Throws on any invalid value. */
