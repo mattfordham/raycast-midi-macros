@@ -85,6 +85,12 @@ export function encodePreset(preset: Preset, devices: Device[], destinations: De
   return { messages, recipients, unavailable: [...unavailable.values()] };
 }
 
+/** The devices a batch has messages for, so a caller can act on just the ports it used. */
+export function devicesSentTo(devices: Device[], { recipients }: Pick<EncodedPreset, "recipients">): Device[] {
+  const ids = new Set(recipients.map(({ id }) => id));
+  return devices.filter(({ id }) => ids.has(id));
+}
+
 const TOO_LONG = "Macro is longer than 10 minutes";
 
 function requireOffset(offsetMs: number): number {

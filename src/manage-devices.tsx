@@ -5,11 +5,11 @@ import { confirmDeleteDevice, DeviceForm } from "./components/DeviceForm";
 import { TransferActions } from "./components/TransferActions";
 import { CC_ALL_NOTES_OFF, encodeControlChange } from "./core/encoding";
 import { describe } from "./core/errors";
-import { matchDevicePort } from "./core/matching";
+import { matchDevicePort, portRemaps } from "./core/matching";
 import type { Device } from "./core/model";
 import type { ScheduledMessage } from "./core/sending";
 import { listDestinations, send } from "./midi-bridge";
-import { loadStore } from "./storage";
+import { loadStore, savePortRemaps } from "./storage";
 
 /**
  * Manage Devices is the canonical "what MIDI do I have" view. It loads saved devices and
@@ -106,7 +106,7 @@ export default function Command() {
                 <Action
                   title="Send Test"
                   icon={Icon.Bolt}
-                  onAction={() => sendTest(device, destinations)}
+                  onAction={() => sendTest(device, destinations, revalidate)}
                   shortcut={{ modifiers: ["cmd"], key: "t" }}
                 />
                 {addAction}
@@ -136,7 +136,11 @@ export default function Command() {
  * rather than plays, so a stray press cannot leave a note hanging on real gear. An
  * unavailable device is surfaced as a failure toast rather than sending to a guessed port.
  */
-async function sendTest(device: Device, destinations: Awaited<ReturnType<typeof listDestinations>>) {
+async function sendTest(
+  device: Device,
+  destinations: Awaited<ReturnType<typeof listDestinations>>,
+  revalidate: () => void,
+) {
   const match = matchDevicePort(destinations, device.port);
   if (match.status !== "matched") {
     await showFailureToast(new Error(`${device.name} is not connected`), { title: "Cannot send test" });
@@ -151,6 +155,12 @@ async function sendTest(device: Device, destinations: Awaited<ReturnType<typeof 
 
   try {
     const [result] = await send([message]);
+    // A renumbered port is saved here too, then reloaded so Edit Device shows the id now in use.
+    const remaps = portRemaps([device], destinations);
+    if (remaps.length > 0) {
+      await savePortRemaps(remaps);
+      revalidate();
+    }
     if (result.isSent) {
       await showToast({ style: Toast.Style.Success, title: `Test sent to ${device.name}` });
     } else {

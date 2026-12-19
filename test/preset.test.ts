@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Destination } from "../src/core/destinations";
 import type { Device, Preset } from "../src/core/model";
 import {
+  devicesSentTo,
   encodePreset,
   macroLengthError,
   macrosBrokenByDevice,
@@ -375,6 +376,21 @@ describe("encodePreset", () => {
         ),
       ).toThrow("must be 0-127");
     });
+  });
+});
+
+describe("devicesSentTo", () => {
+  it("lists each device the batch has messages for, once, and not the unavailable ones", () => {
+    const encoded = encodePreset(
+      preset([
+        { type: "message", deviceId: "synth", message: { type: "cc", controller: 1, value: 2 } },
+        { type: "message", deviceId: "synth", message: { type: "cc", controller: 3, value: 4 } },
+        { type: "transport", deviceId: "looper", action: "play" },
+      ]),
+      [synth, pedal, looper],
+      [synthOnline],
+    );
+    expect(devicesSentTo([synth, pedal, looper], encoded)).toEqual([synth]);
   });
 });
 

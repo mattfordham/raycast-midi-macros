@@ -22,6 +22,8 @@ Add devices before creating macros, because every step except a wait targets a d
 
 Some gear needs a short wait between a Program Change and a CC that follows it. Add a wait step if a CC seems to be ignored.
 
+A device is matched to its saved port. If that port is unplugged, the device shows as not connected and its steps are skipped, even when another port has the same name. If macOS gives the same port a new ID (for example after a reinstall), the device is found by its port name, as long as only one connected port has that name, and the new ID is saved.
+
 ## Commands
 
 - **Search Macros**: find, fire, edit, duplicate, pin and delete macros. Press Enter to fire.
