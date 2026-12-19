@@ -141,6 +141,15 @@ describe("parseImport", () => {
       expect(parseImport(raw).devices).toHaveLength(1);
     });
 
+    it("rejects a custom transport action with program: null", () => {
+      expect(
+        importWithDevice({
+          ...pedal,
+          transport: { type: "custom", actions: { play: { type: "program", program: null } } },
+        }),
+      ).toThrow(/custom transport "play": program must be a whole number/);
+    });
+
     it("rejects a custom transport with no actions object", () => {
       expect(importWithDevice({ ...pedal, transport: { type: "custom" } })).toThrow();
     });
@@ -253,6 +262,59 @@ describe("parseImport", () => {
       expect(importWithPreset({ ...verse, id: "" })).toThrow(/^Macro has a missing or invalid id/);
     });
 
+    describe("a step whose device exists has its field types checked before encoding", () => {
+      function importStep(step: unknown) {
+        return importWithPreset({ ...verse, steps: [step] });
+      }
+
+      it("rejects a transport action that is not a string", () => {
+        expect(importStep({ type: "transport", deviceId: "synth", action: 5 })).toThrow(/step 1/);
+      });
+
+      it("rejects an unknown transport action name, even one the object prototype has", () => {
+        // On a custom device, `actions["toString"]` would resolve to a function and crash the encoder.
+        expect(importStep({ type: "transport", deviceId: "pedal", action: "toString" })).toThrow(/step 1/);
+      });
+
+      it("rejects program: null, which the encoder would read as program 0", () => {
+        expect(
+          importStep({ type: "message", deviceId: "synth", message: { type: "program", program: null } }),
+        ).toThrow(/step 1: program must be a whole number/);
+      });
+
+      it("rejects a bank that is present but not a whole number", () => {
+        const bankless: Device = { ...synth, bankSelect: "none" };
+        const step = { type: "message", deviceId: "synth", message: { type: "program", program: 1, bank: null } };
+        expect(importWithPreset({ ...verse, steps: [step] }, [bankless])).toThrow(/step 1: bank/);
+      });
+
+      it("rejects numbers stored as strings in a cc or note message", () => {
+        expect(
+          importStep({ type: "message", deviceId: "synth", message: { type: "cc", controller: "7", value: 1 } }),
+        ).toThrow(/step 1: controller/);
+        expect(
+          importStep({
+            type: "message",
+            deviceId: "synth",
+            message: { type: "note", note: 60, velocity: 90, durationMs: "200" },
+          }),
+        ).toThrow(/step 1: durationMs/);
+      });
+
+      it("rejects a wait whose ms is not a number", () => {
+        expect(importStep({ type: "wait", ms: "100" })).toThrow(/step 1/);
+      });
+
+      it("rejects a message step with no message object", () => {
+        expect(importStep({ type: "message", deviceId: "synth" })).toThrow(/step 1/);
+      });
+    });
+
+    it("names the macro and step when an existing device cannot send a step", () => {
+      const bad = { ...verse, steps: [{ type: "transport", deviceId: "synth", action: "record" }] };
+      expect(importWithPreset(bad)).toThrow('Macro "Verse": step 1: Realtime transport does not support "record"');
+    });
+
     it("accepts a step whose deviceId resolves to an existing (not imported) device", () => {
       // The preset references `synth`, which is not in the imported device list but is passed as existing.
       const preset: Preset = {
@@ -327,6 +389,40 @@ describe("importStore", () => {
     expect(merged.devices).toEqual([synth]);
     expect(merged.presets).toEqual([usesSavedSynth]);
     expect(counts).toEqual({ devices: 0, presets: 1 });
+  });
+
+  it("rejects a merge whose incoming device would break a macro that is already saved", () => {
+    // The saved macro plays the saved synth's realtime transport; the file updates that synth to have
+    // no transport. Each half is valid alone, so only the merged store shows the break.
+    const playsSynth: Preset = {
+      id: "intro",
+      name: "Intro",
+      tags: [],
+      pinned: false,
+      steps: [{ type: "transport", deviceId: "synth", action: "play" }],
+    };
+    const saved: Store = { schemaVersion: 1, devices: [synth], presets: [playsSynth] };
+    const update = serializeExport({
+      schemaVersion: 1,
+      devices: [{ ...synth, transport: { type: "none" } }],
+      presets: [],
+    });
+    expect(() => importStore(update, saved, "merge")).toThrow('Macro "Intro": step 1: Device has no transport');
+  });
+
+  it("checks the merged store's macro length, not each half's", () => {
+    const long = (id: string): Preset => ({
+      id,
+      name: id,
+      tags: [],
+      pinned: false,
+      steps: [{ type: "wait", ms: 400_000 }],
+    });
+    // Different ids, so both survive the merge; neither alone is over ten minutes, and length is
+    // per macro, so this merge is fine.
+    const saved: Store = { schemaVersion: 1, devices: [], presets: [long("a")] };
+    const file = serializeExport({ schemaVersion: 1, devices: [], presets: [long("b")] });
+    expect(importStore(file, saved, "merge").store.presets).toHaveLength(2);
   });
 
   it("accepts a replace whose macros reference a device the replace drops, leaving it unavailable at fire time", () => {
