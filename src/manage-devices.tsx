@@ -66,7 +66,8 @@ export default function Command() {
             </ActionPanel>
           }
         />
-      ) : (
+      ) : isLoading ? null : (
+        // Only once loaded, so "No devices yet" never flashes before the saved data arrives.
         <List.EmptyView
           title="No devices yet"
           description="Add the MIDI gear your macros send to."

@@ -57,8 +57,8 @@ export function encodePreset(preset: Preset, devices: Device[], destinations: De
 
     const device = byId.get(step.deviceId);
     if (device === undefined) {
-      // Unknown deviceId: treated like an unavailable device, labelled with the raw id so the
-      // feedback still names something recognisable (recorded as a low-confidence assumption).
+      // Unknown deviceId: treated like an unavailable device, labeled with the raw id so the
+      // feedback still names something recognizable (recorded as a low-confidence assumption).
       unavailable.set(step.deviceId, step.deviceId);
       continue;
     }

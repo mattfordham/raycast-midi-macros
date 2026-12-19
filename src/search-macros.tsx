@@ -144,7 +144,8 @@ export default function Command() {
             </ActionPanel>
           }
         />
-      ) : (
+      ) : isLoading ? null : (
+        // Only once loaded, so "No macros yet" never flashes before the saved data arrives.
         <List.EmptyView
           title="No macros yet"
           description="Build a macro from a list of MIDI steps."
