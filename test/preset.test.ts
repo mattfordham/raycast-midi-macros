@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Destination } from "../src/core/destinations";
 import type { Device, Preset } from "../src/core/model";
-import { encodePreset, macroLengthError, stepError, summarizeSend } from "../src/core/preset";
+import {
+  encodePreset,
+  macroLengthError,
+  macrosBrokenByDevice,
+  stepError,
+  summarizeSend,
+} from "../src/core/preset";
 import type { SendResult } from "../src/core/sending";
 
 // A device whose stored uniqueId matches an online destination of the same name. The port is
@@ -500,5 +506,49 @@ describe("macroLengthError", () => {
       { type: "wait", ms: 1_000 },
     ];
     expect(macroLengthError(preset(steps), [synth])).toBeUndefined();
+  });
+});
+
+describe("macrosBrokenByDevice", () => {
+  const play = preset([{ type: "transport", deviceId: "synth", action: "play" }], "Play");
+  const programZero = preset(
+    [{ type: "message", deviceId: "synth", message: { type: "program", program: 0, bank: 200 } }],
+    "Patch Zero",
+  );
+  const pedalOnly = preset([{ type: "transport", deviceId: "pedal", action: "play" }], "Pedal");
+  const store = { devices: [synth, pedal], presets: [play, programZero, pedalOnly] };
+
+  it("finds nothing when the edit breaks no macro", () => {
+    expect(macrosBrokenByDevice({ ...synth, name: "Renamed", channel: 2 }, store)).toEqual([]);
+  });
+
+  it("finds nothing for a device no macro uses yet", () => {
+    expect(macrosBrokenByDevice({ ...synth, id: "new", transport: { type: "none" } }, store)).toEqual([]);
+  });
+
+  it("flags a macro with a transport step when the transport is set to none", () => {
+    expect(macrosBrokenByDevice({ ...synth, transport: { type: "none" } }, store)).toEqual([
+      { preset: play, error: "Device has no transport" },
+    ]);
+  });
+
+  it("flags a program the new program base can no longer reach", () => {
+    expect(macrosBrokenByDevice({ ...synth, programBase: 1 }, store)).toEqual([
+      { preset: programZero, error: "Program 0 with base 1 must be 0-127, got -1" },
+    ]);
+  });
+
+  it("flags a bank the new bank select cannot send", () => {
+    const withBoth = { ...synth, bankSelect: "both" as const };
+    const bankStore = { devices: [withBoth, pedal], presets: [programZero] };
+    expect(macrosBrokenByDevice({ ...withBoth, bankSelect: "cc0" }, bankStore)).toEqual([
+      { preset: programZero, error: "Value must be 0-127, got 200" },
+    ]);
+  });
+
+  it("ignores steps that were already broken, so the edit that could repair them is not refused", () => {
+    const record = preset([{ type: "transport", deviceId: "pedal", action: "record" }], "Record");
+    const brokenStore = { devices: [synth, pedal], presets: [record] };
+    expect(macrosBrokenByDevice({ ...pedal, name: "Pedal 2" }, brokenStore)).toEqual([]);
   });
 });

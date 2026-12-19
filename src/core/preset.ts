@@ -11,6 +11,7 @@ import { describe } from "./errors";
 import { matchDevicePort } from "./matching";
 import type { Device, Preset, Step } from "./model";
 import type { ScheduledMessage, SendResult } from "./sending";
+import type { Store } from "./storage";
 
 /** Swift rejects any message later than this, so a preset that runs longer could only be sent in part. */
 const MAX_OFFSET_MS = 600_000;
@@ -155,6 +156,39 @@ function encodeStep(step: Exclude<Step, { type: "wait" }>, device: Device): Time
     case "raw":
       return [immediately(parseHex(step.hex))];
   }
+}
+
+/** A saved macro that an edit would break, with why its first broken step could no longer be sent. */
+export interface BrokenMacro {
+  preset: Preset;
+  error: string;
+}
+
+/**
+ * The macros a device edit would break: those with a step on this device that is sendable with the
+ * saved device but not with `next` (transport set to none, a program the new base cannot reach, a
+ * bank the new bank select cannot send). The device form refuses such an edit, so a change in one
+ * place can't quietly leave macros that fail to send, export or import.
+ *
+ * Only steps the edit itself breaks count. A step that was already broken is left to the macro
+ * editor, so an edit that might repair it is never refused because of it.
+ */
+export function macrosBrokenByDevice(next: Device, store: Pick<Store, "devices" | "presets">): BrokenMacro[] {
+  const saved = store.devices.find((device) => device.id === next.id);
+  const broken: BrokenMacro[] = [];
+  for (const preset of store.presets) {
+    for (const step of preset.steps) {
+      if (step.type === "wait" || step.deviceId !== next.id) {
+        continue;
+      }
+      const error = stepError(step, [next]);
+      if (error !== undefined && (saved === undefined || stepError(step, [saved]) === undefined)) {
+        broken.push({ preset, error });
+        break;
+      }
+    }
+  }
+  return broken;
 }
 
 /**
